@@ -90,6 +90,61 @@ const nowStr = ()=>{ const d=new Date(Date.now()+8*3600*1000); return d.toISOStr
 const todayStr = ()=>{ const d=new Date(),p=n=>String(n).padStart(2,'0'); return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate()); };
 const esc = s => String(s==null?'':s).replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const uid = () => Date.now()*1000 + Math.floor(Math.random()*999);
+/* ============ 云端存储（Supabase） ============ */
+const SB = { url:'https://kxvsjlhlimidbxrdzafj.supabase.co', key:'sb_publishable_UPwr7RYO1ciTwrmn1vw8iA_OMOSCyP7' };
+// 每个浏览器一个随机身份 key：云端行级安全用它隔离数据（只能读/删自己的提交）
+const OWNER_KEY = (()=>{ let k=loadLS('sp_owner',null); if(!k){ k='own-'+Date.now().toString(36)+Math.random().toString(36).slice(2,10); saveLS('sp_owner',k); } return k; })();
+let ADMIN_PW = ''; // 本次会话内管理员输入过的云端读取口令（不写入任何存储）
+const CLOUD = { loaded:false, loading:false, records:[], files:[], filesLoaded:false };
+const MY = { loaded:false, records:[], files:[] };
+function sbHeaders(extra){ return Object.assign({'apikey':SB.key,'Content-Type':'application/json','x-owner-key':OWNER_KEY}, extra||{}); }
+async function sbRest(method, path, body){
+  const res = await fetch(SB.url+'/rest/v1/'+path, { method, headers: sbHeaders(), body: body===undefined? undefined : JSON.stringify(body) });
+  if(!res.ok){ const t = await res.json().catch(()=>({})); throw new Error(t.message || ('云端错误 HTTP '+res.status)); }
+  const ct = res.headers.get('content-type')||'';
+  return ct.includes('json')? res.json() : null;
+}
+async function sbRpc(fn, body){
+  const res = await fetch(SB.url+'/rest/v1/rpc/'+fn, { method:'POST', headers:{'apikey':SB.key,'Content-Type':'application/json'}, body: JSON.stringify(body) });
+  if(!res.ok){ const t = await res.json().catch(()=>({})); throw new Error(t.message || ('云端错误 HTTP '+res.status)); }
+  return res.json();
+}
+function isoToBj(s){ const d=new Date(s); if(isNaN(d)) return String(s||''); const p=n=>String(n).padStart(2,'0'); return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())+' '+p(d.getHours())+':'+p(d.getMinutes())+':'+p(d.getSeconds()); }
+function mapCloudRow(r){ let d=r.data; if(typeof d==='string'){ try{ d=JSON.parse(d); }catch(e){ d={}; } } return { id:r.id, module:r.module, data:d||{}, createdAt:isoToBj(r.created_at), createdBy:r.created_by||'' }; }
+function readFileDataUrl(file){ return new Promise((res,rej)=>{ const rd=new FileReader(); rd.onload=()=>res(rd.result); rd.onerror=()=>rej(new Error('读取文件失败')); rd.readAsDataURL(file); }); }
+async function uploadCloudFile(file){
+  const ext=(file.name.split('.').pop()||'').toLowerCase();
+  if(!FILE_EXTS.includes(ext)) throw new Error('不支持的文件类型，仅限：'+FILE_EXTS.join('、'));
+  if(file.size>MAX_FILE) throw new Error('文件不能超过 '+fmtSize(MAX_FILE));
+  const dataUrl = await readFileDataUrl(file);
+  await sbRest('POST','sp_files',{ name:file.name.slice(0,200), size:file.size, data_url:dataUrl, uploader:me().username, owner:OWNER_KEY });
+}
+async function cloudLoadRecords(){
+  if(!ADMIN_PW){ ADMIN_PW = prompt('输入管理员口令读取云端数据：') || ''; }
+  if(!ADMIN_PW) return false;
+  const rows = await sbRpc('admin_read_records',{ p_pw:ADMIN_PW });
+  CLOUD.records = rows.map(mapCloudRow);
+  CLOUD.loaded = true;
+  return true;
+}
+async function cloudLoadFiles(){
+  if(!ADMIN_PW){ ADMIN_PW = prompt('输入管理员口令读取云端文件：') || ''; }
+  if(!ADMIN_PW) return false;
+  const rows = await sbRpc('admin_read_files',{ p_pw:ADMIN_PW });
+  CLOUD.files = rows.map(r=>({ id:r.id, name:r.name, size:r.size, dataUrl:r.data_url, uploader:r.uploader||'', createdAt:isoToBj(r.created_at) }));
+  CLOUD.filesLoaded = true;
+  return true;
+}
+async function myLoad(){
+  try{
+    const rows = await sbRest('GET','sp_records?order=created_at.desc&limit=500');
+    MY.records = rows.map(mapCloudRow);
+    const frows = await sbRest('GET','sp_files?order=created_at.desc&limit=200');
+    MY.files = frows.map(r=>({ id:r.id, name:r.name, size:r.size, dataUrl:r.data_url, uploader:r.uploader||'', createdAt:isoToBj(r.created_at) }));
+    MY.loaded = true;
+    render();
+  }catch(e){ toast('云端读取失败：'+e.message,false); }
+}
 /* ============ 模块定义（与平台版一致） ============ */
 const MODULES = [
  { key:'cny-holiday', name:'供应商春节放假安排（2027）', desc:'春节放假起止、工厂开工及恢复正常产能时间登记', ready:true, fields:[
@@ -368,7 +423,7 @@ function viewHome(){
   }).join('');
   return `<section class="hero" style="margin-bottom:18px">
     <h1 style="font-size:22px;font-weight:600">供应商信息填报</h1>
-    <p>单文件本地版：数据保存在本机浏览器（localStorage）。支持逐行填写、Excel 整块粘贴与导入导出。</p>
+    <p>云端版：填报与文件实时保存到云端数据库，管理员可集中查看、导出与下载。支持逐行填写、Excel 整块粘贴与导入导出。</p>
     ${u? '' : '<div class="note">当前为访客身份：仅可浏览页面与下载空白模板，填报需 <a href="#/login" style="text-decoration:underline">登录或注册</a>。</div>'}
     ${u? '' : '<div style="margin-top:12px"><a class="btn" style="background:#ffffff1a;border-color:#ffffff33;color:#fff" href="#/login" id="adminEntry">⚙ 管理员入口（账号 ldj）</a></div>'}
   </section>
@@ -536,7 +591,7 @@ function parsePaste(text, mod){
   }
   return {rows, headerVals};
 }
-function submitFill(){
+async function submitFill(){
   const mod = getModule(location.hash.split('/')[2]); const u = me();
   const st = fillState[mod.key];
   const hf = mod.fields.filter(f=>f.scope==='header'), lf = mod.fields.filter(f=>f.scope==='line');
@@ -569,7 +624,15 @@ function submitFill(){
     const t = nowStr();
     payload.forEach(r=>S.records.push({id:uid(), module:mod.key, data:r, createdAt:t, createdBy:u.username}));
     persist();
-    toast('提交成功，共 '+payload.length+' 条');
+    let cloudOk = true, cloudErr = '';
+    try{
+      if(mod.key==='cny-holiday'){
+        const ids = [...new Set(payload.map(r=>r.supplier_id||''))];
+        for(const sid of ids){ await sbRest('DELETE','sp_records?module=eq.cny-holiday&supplier_id=eq.'+encodeURIComponent(sid)); }
+      }
+      await sbRest('POST','sp_records', payload.map(r=>({ module:mod.key, data:r, supplier:r.supplier_name||r.company_name||'', supplier_id:r.supplier_id||'', created_by:u.username, owner:OWNER_KEY })));
+    }catch(err){ cloudOk=false; cloudErr=err.message; }
+    toast(cloudOk? '提交成功（已同步云端），共 '+payload.length+' 条' : '已保存本机，但云同步失败：'+cloudErr, cloudOk);
     st.rows = [emptyBy(mod.fields.filter(f=>f.scope==='line'))];
     if(u.role==='admin') location.hash='#/admin'; else location.hash='#/my';
   }catch(err){ toast(err.message,false); }
@@ -581,26 +644,54 @@ function viewMy(){
   if(!u) return '<div class="card empty">请先<a href="#/login" style="text-decoration:underline">登录</a>后查看</div>';
   const mods = MODULES.filter(m=>m.ready);
   if(!myMod) myMod = mods[0].key;
-  const list = S.records.filter(r=>r.module===myMod && r.createdBy===u.username).sort((a,b)=>b.id-a.id);
+  const list = MY.records.filter(r=>r.module===myMod && r.createdBy===u.username);
   const mod = getModule(myMod);
   const pageSize = 10, totalPages = Math.max(1, Math.ceil(list.length/pageSize));
   myPage = Math.min(myPage, totalPages);
   const rows = list.slice((myPage-1)*pageSize, myPage*pageSize);
+  const filesHtml = `<section class="card" style="margin-top:14px">
+    <div style="display:flex;justify-content:space-between;align-items:center"><b style="font-size:14px">我的文件（云端归档）</b>
+      <label class="btn pri" style="cursor:pointer">上传文件<input type="file" id="myFileUp" accept="${FILE_EXTS.map(e=>'.'+e).join(',')}" style="display:none"></label></div>
+    <div class="tbl-wrap" style="margin-top:10px"><table class="tb">
+      <thead><tr>${['文件名','大小','上传时间','操作'].map(h=>'<th>'+h+'</th>').join('')}</tr></thead>
+      <tbody>${MY.files.length? MY.files.map(f=>`<tr>
+        <td style="max-width:300px;overflow:hidden;text-overflow:ellipsis">${esc(f.name)}</td><td class="hint">${fmtSize(f.size)}</td><td class="hint">${f.createdAt}</td>
+        <td><div style="display:flex;gap:2px">
+          ${u.role==='admin'? '<button class="btn" data-mf="dl:'+f.id+'">下载</button>' : '<span class="hint" style="padding:6px 2px">下载仅管理员</span>'}
+          <button class="btn danger" data-mf="del:'+f.id+'">删除</button></div></td></tr>`).join('')
+      : '<tr><td colspan="4" class="empty">'+(MY.loaded?'暂无文件，点击右上角「上传文件」':'云端加载中…')+'</td></tr>'}</tbody></table></div></section>`;
   return `<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px">
-    <div><h1 class="pg">我的填报记录</h1><p class="sub">仅显示「${esc(u.displayName||u.username)}」提交的数据</p></div>
+    <div><h1 class="pg">我的填报记录</h1><p class="sub">仅显示「${esc(u.displayName||u.username)}」提交的数据（实时读取云端）</p></div>
     <a class="btn" href="#/fill/${myMod}">继续填报</a></div>
   <div style="display:flex;gap:8px;margin-bottom:12px">${mods.map(m=>`<button class="pill ${m.key===myMod?'on':''}" data-mymod="${m.key}">${esc(m.name)}</button>`).join('')}</div>
   <div class="card" style="padding:0;overflow:hidden"><div class="tbl-wrap"><table class="tb">
     <thead><tr>${mod.fields.map(f=>'<th>'+esc(f.label)+'</th>').join('')}<th>提交时间</th></tr></thead>
-    <tbody>${rows.length? rows.map(r=>'<tr>'+mod.fields.map(f=>'<td>'+esc(r.data[f.key]||'')+'</td>').join('')+'<td class="hint">'+r.createdAt+'</td></tr>').join('') : '<tr><td colspan="'+(mod.fields.length+1)+'" class="empty">暂无填报，去<a href="#/fill/'+myMod+'" style="text-decoration:underline">填报</a></td></tr>'}</tbody>
+    <tbody>${rows.length? rows.map(r=>'<tr>'+mod.fields.map(f=>'<td>'+esc(r.data[f.key]||'')+'</td>').join('')+'<td class="hint">'+r.createdAt+'</td></tr>').join('') : '<tr><td colspan="'+(mod.fields.length+1)+'" class="empty">'+(MY.loaded?'暂无填报，去<a href="#/fill/'+myMod+'" style="text-decoration:underline">填报</a>':'云端加载中…')+'</td></tr>'}</tbody>
   </table></div></div>
+  ${filesHtml}
   <div style="display:flex;justify-content:flex-end;gap:8px;align-items:center;margin-top:10px;font-size:13px;color:#64748b">
     <button class="btn" id="myPrev" ${myPage<=1?'disabled':''}>上一页</button>
     <span>${myPage} / ${totalPages}（共 ${list.length} 条）</span>
     <button class="btn" id="myNext" ${myPage>=totalPages?'disabled':''}>下一页</button></div>`;
 }
 function afterRenderMy(){
+  if(!MY.loaded) myLoad();
   root.querySelectorAll('[data-mymod]').forEach(b=> b.onclick = ()=>{ myMod = b.dataset.mymod; myPage = 1; render(); });
+  const up = root.querySelector('#myFileUp');
+  if(up) up.onchange = async ()=>{ const file=up.files[0]; up.value=''; if(!file) return; try{ await uploadCloudFile(file); toast('已上传 '+file.name); myLoad(); }catch(e){ toast(e.message,false); } };
+  root.querySelectorAll('[data-mf]').forEach(b=> b.onclick = async ()=>{
+    const [act,idStr] = b.dataset.mf.split(':');
+    const f = MY.files.find(x=>String(x.id)===idStr); if(!f) return;
+    const u = me();
+    if(act==='dl'){
+      if(u.role!=='admin') return toast('仅管理员可下载文件', false);
+      const a = document.createElement('a'); a.href = f.dataUrl; a.download = f.name;
+      document.body.appendChild(a); a.click(); a.remove();
+    } else {
+      if(!confirm('删除文件「'+f.name+'」？不可恢复。')) return;
+      try{ await sbRest('DELETE','sp_files?id=eq.'+idStr); toast('已删除'); myLoad(); }catch(e){ toast('云端删除失败：'+e.message,false); }
+    }
+  });
   const p = root.querySelector('#myPrev'), n = root.querySelector('#myNext');
   if(p) p.onclick = ()=>{ myPage--; render(); };
   if(n) n.onclick = ()=>{ myPage++; render(); };
@@ -616,20 +707,21 @@ function viewAdmin(){
     <b style="font-size:16px">需要管理员权限</b><p class="hint" style="margin-top:8px">当前账号「${esc(u.displayName||u.username)}」是普通用户，仅可填报和查看自己的数据。如需权限请联系管理员。</p></div>`;
   const tabs = [['data','数据管理'],['users','用户管理'],['files','文件管理'],['settings','设置']];
   const body = A.tab==='data'? adminDataHtml() : A.tab==='users'? adminUsersHtml() : A.tab==='files'? adminFilesHtml() : adminSettingsHtml();
-  return `<div style="margin-bottom:14px"><h1 class="pg">管理后台</h1><p class="sub">数据、账号、文件集中管理（本地单文件版：网盘同步请用平台版）</p></div>
+  return `<div style="margin-bottom:14px"><h1 class="pg">管理后台</h1><p class="sub">数据、账号、文件集中管理（云端版：填报与文件已存云端数据库）</p></div>
   <div style="display:flex;gap:2px;border-bottom:1px solid #e2e8f0;margin-bottom:16px">
     ${tabs.map(t=>`<button class="btn" style="border:none;border-bottom:2px solid ${A.tab===t[0]?'#0f172a':'transparent'};border-radius:8px 8px 0 0;font-weight:${A.tab===t[0]?600:400}" data-atab="${t[0]}">${t[1]}</button>`).join('')}
   </div>${body}`;
 }
 function filteredRecords(){
   const kw = A.q.trim().toLowerCase();
-  return S.records.filter(r=>{
+  const src = CLOUD.loaded? CLOUD.records : S.records;
+  return src.filter(r=>{
     if(r.module!==A.modKey) return false;
     if(A.from && r.createdAt < A.from+' 00:00:00') return false;
     if(A.to && r.createdAt > A.to+' 23:59:59') return false;
     if(kw){ const hay = JSON.stringify(r.data).toLowerCase()+' '+(r.createdBy||'').toLowerCase(); if(!hay.includes(kw)) return false; }
     return true;
-  }).sort((a,b)=>b.id-a.id);
+  }).sort((a,b)=>String(b.createdAt).localeCompare(String(a.createdAt)));
 }
 function adminDataHtml(){
   const mod = getModule(A.modKey);
@@ -651,10 +743,10 @@ function adminDataHtml(){
   </div>
   <div class="card" style="padding:0;overflow:hidden">
     <div class="tbl-wrap"><table class="tb">
-      <thead><tr><th style="width:34px"><input type="checkbox" id="ckAll" ${pageRows.length && pageRows.every(r=>A.sel.has(r.id))?'checked':''}></th>
+      <thead><tr><th style="width:34px"><input type="checkbox" id="ckAll" ${pageRows.length && pageRows.every(r=>A.sel.has(String(r.id)))?'checked':''}></th>
       ${mod.fields.map(f=>'<th>'+esc(f.label)+'</th>').join('')}<th>提交时间</th><th>提交人</th></tr></thead>
       <tbody>${pageRows.length? pageRows.map(r=>`<tr>
-        <td><input type="checkbox" data-ck="${r.id}" ${A.sel.has(r.id)?'checked':''}></td>
+        <td><input type="checkbox" data-ck="${r.id}" ${A.sel.has(String(r.id))?'checked':''}></td>
         ${mod.fields.map(f=>{
           const v = r.data[f.key]||'';
           const cls = f.key==='adj_type'? (v==='升价'?'tag-rose':v==='降价'?'tag-em':'') : '';
@@ -687,6 +779,7 @@ async function afterRenderAdmin(){
   root.querySelectorAll('[data-atab]').forEach(b=> b.onclick = ()=>{ A.tab = b.dataset.atab; render(); });
   if(A.tab!=='data') { if(A.tab==='users') bindUsers(); else if(A.tab==='files') bindFiles(); else bindSettings(); return; }
   root.querySelectorAll('[data-mod]').forEach(b=> b.onclick = ()=>{ A.modKey = b.dataset.mod; A.page=1; A.sel.clear(); render(); });
+  if(!CLOUD.loaded && !CLOUD.loading){ CLOUD.loading = true; cloudLoadRecords().then(ok=>{ CLOUD.loading=false; if(ok) render(); }).catch(e=>{ CLOUD.loading=false; toast('云端读取失败：'+e.message,false); }); }
   const q = (s)=>root.querySelector(s);
   q('#fSearch').onclick = ()=>{ A.from=q('#fFrom').value; A.to=q('#fTo').value; A.kw=q('#fKw').value; A.q=A.kw; A.page=1; render(); };
   q('#fReset').onclick = ()=>{ Object.assign(A,{from:'',to:'',q:'',kw:'',page:1}); render(); };
@@ -708,7 +801,7 @@ async function afterRenderAdmin(){
       const norm = s=>String(s||'').replace(/[\s（）()/：:]/g,'').toLowerCase();
       const order = grid[0].map(h=>mod.fields.find(f=>norm(f.label)===norm(h)));
       if(order.filter(Boolean).length<2) throw new Error('表头不匹配，请使用系统导出的文件。识别到的列头：'+grid[0].filter(Boolean).slice(0,8).join('、'));
-      const u = me(); let ok=0; const errs=[]; const t=nowStr();
+      const u = me(); let ok=0; const errs=[]; const t=nowStr(); const importedRows=[];
       for(let i=1;i<grid.length;i++){
         const raw = {};
         grid[i].forEach((cell,ci)=>{ const f=order[ci]; if(f) raw[f.key]=cell; });
@@ -717,25 +810,39 @@ async function afterRenderAdmin(){
         if(res.error){ if(errs.length<8) errs.push(res.error); continue; }
         applyProfile(mod, res.row, u);
         S.records.push({id:uid(), module:mod.key, data:res.row, createdAt:t, createdBy:u.username});
+        importedRows.push(res.row);
         ok++;
       }
       persist();
+      if(importedRows.length){
+        try{
+          await sbRest('POST','sp_records', importedRows.map(r=>({ module:mod.key, data:r, supplier:r.supplier_name||r.company_name||'', supplier_id:r.supplier_id||'', created_by:u.username, owner:OWNER_KEY })));
+        }catch(e2){ toast('本机已导入，但云同步失败：'+e2.message, false); }
+      }
       toast('导入完成：成功 '+ok+' 条'+(errs.length? '。问题示例：'+errs.join('；'):''), ok>0);
       render();
     }catch(err){ toast(err.message||'导入失败', false); }
   };
-  q('#fDel').onclick = ()=>{
+  q('#fDel').onclick = async ()=>{
     if(!A.sel.size || !confirm('确定删除选中的 '+A.sel.size+' 条记录？删除后无法恢复。')) return;
     const ids = new Set(A.sel);
-    S.records = S.records.filter(r=>!ids.has(r.id));
-    A.sel.clear(); persist(); toast('已删除'); render();
+    try{
+      if(CLOUD.loaded){
+        for(const id of ids){ await sbRpc('admin_delete_record',{ p_pw:ADMIN_PW, p_id:id }); }
+        CLOUD.records = CLOUD.records.filter(r=>!ids.has(String(r.id)));
+      } else {
+        S.records = S.records.filter(r=>!ids.has(String(r.id)));
+        persist();
+      }
+      A.sel.clear(); toast('已删除'); render();
+    }catch(e){ toast('云端删除失败：'+e.message,false); render(); }
   };
   q('#ckAll').onchange = e=>{
     const list = filteredRecords().slice((A.page-1)*A.pageSize, A.page*A.pageSize);
-    e.target.checked? list.forEach(r=>A.sel.add(r.id)) : list.forEach(r=>A.sel.delete(r.id));
+    e.target.checked? list.forEach(r=>A.sel.add(String(r.id))) : list.forEach(r=>A.sel.delete(String(r.id)));
     render();
   };
-  root.querySelectorAll('[data-ck]').forEach(c=> c.onchange = ()=>{ const id=Number(c.dataset.ck); c.checked? A.sel.add(id):A.sel.delete(id); render(); });
+  root.querySelectorAll('[data-ck]').forEach(c=> c.onchange = ()=>{ const id=String(c.dataset.ck); c.checked? A.sel.add(id):A.sel.delete(id); render(); });
   q('#pgPrev').onclick = ()=>{ A.page--; render(); };
   q('#pgNext').onclick = ()=>{ A.page++; render(); };
 }
@@ -804,40 +911,35 @@ const FILE_EXTS = ['xlsx','xls','csv','pdf','png','jpg','jpeg','txt','doc','docx
 const MAX_FILE = 2*1024*1024; // localStorage 容量所限，单文件版上限 2MB
 function adminFilesHtml(){
   const u = me(), canDl = u.role==='admin';
+  const files = CLOUD.filesLoaded? CLOUD.files : [];
   return `<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
-    <p class="sub">支持 ${FILE_EXTS.join(' / ')}，单个 ≤ ${fmtSize(MAX_FILE)}（本地版容量限制）。${canDl? '管理员可下载全部文件。':'普通用户仅可上传与删除自己的文件，下载仅管理员可用。'}</p>
+    <p class="sub">支持 ${FILE_EXTS.join(' / ')}，单个 ≤ ${fmtSize(MAX_FILE)}，保存在云端数据库。${CLOUD.filesLoaded? '' : '（云端加载中…）'}${canDl? '管理员可下载全部文件。':'普通用户仅可上传与删除自己的文件，下载仅管理员可用。'}</p>
     <label class="btn pri" style="cursor:pointer">上传文件<input type="file" id="fileUp" accept="${FILE_EXTS.map(e=>'.'+e).join(',')}" style="display:none"></label></div>
   <div class="card" style="padding:0;overflow:hidden"><div class="tbl-wrap"><table class="tb">
     <thead><tr>${['文件名','大小','上传人','上传时间','操作'].map(h=>'<th>'+h+'</th>').join('')}</tr></thead>
-    <tbody>${S.files.length? S.files.map(f=>`<tr>
+    <tbody>${files.length? files.map(f=>`<tr>
       <td style="max-width:300px;overflow:hidden;text-overflow:ellipsis">${esc(f.name)}</td><td class="hint">${fmtSize(f.size)}</td>
       <td>${esc(f.uploader)}</td><td class="hint">${f.createdAt}</td>
       <td><div style="display:flex;gap:2px">
         ${canDl? '<button class="btn" data-f="dl:'+f.id+'">下载</button>' : '<span class="hint" style="padding:6px 2px">下载仅管理员</span>'}
         <button class="btn danger" data-f="del:${f.id}" ${(!canDl && f.uploader!==u.username)?'disabled':''}>删除</button></div></td></tr>`).join('')
-    : '<tr><td colspan="5" class="empty">暂无文件</td></tr>'}</tbody></table></div></div>
-  <p class="hint" style="margin-top:8px">重要文件请同步到企业网盘留底；本地数据可随时在「数据管理」导出 Excel 备份。</p>`;
+    : '<tr><td colspan="5" class="empty">'+(CLOUD.filesLoaded?'暂无文件':'云端加载中…')+'</td></tr>'}</tbody></table></div></div>
+  <p class="hint" style="margin-top:8px">云端版：文件随填报一起存云端数据库；重要文件请同步到企业网盘留底，并可随时在「数据管理」导出 Excel 备份。</p>`;
 }
 function bindFiles(){
+  if(!CLOUD.filesLoaded && !CLOUD.filesLoading){ CLOUD.filesLoading = true; cloudLoadFiles().then(ok=>{ CLOUD.filesLoading=false; if(ok) render(); }).catch(e=>{ CLOUD.filesLoading=false; toast('云端文件读取失败：'+e.message,false); }); }
   const up = root.querySelector('#fileUp');
-  if(up) up.onchange = ()=>{
+  if(up) up.onchange = async ()=>{
     const file = up.files[0]; up.value='';
     if(!file) return;
-    const ext = (file.name.split('.').pop()||'').toLowerCase();
-    if(!FILE_EXTS.includes(ext)) return toast('不支持的文件类型，仅限：'+FILE_EXTS.join('、'), false);
-    if(file.size>MAX_FILE) return toast('文件不能超过 '+fmtSize(MAX_FILE)+'（本地版容量限制，大文件请走平台版）', false);
-    const rd = new FileReader();
-    rd.onload = ()=>{
-      try{
-        S.files.unshift({ id:uid(), name:file.name.slice(0,200), size:file.size, dataUrl:rd.result, uploader:me().username, createdAt:nowStr() });
-        persist(); toast('已上传 '+file.name); render();
-      }catch(err){ toast('保存失败：浏览器存储空间不足，请先清理旧文件', false); }
-    };
-    rd.readAsDataURL(file);
+    try{
+      await uploadCloudFile(file); toast('已上传 '+file.name);
+      await cloudLoadFiles(); render();
+    }catch(err){ toast(err.message,false); }
   };
-  root.querySelectorAll('[data-f]').forEach(b=> b.onclick = ()=>{
+  root.querySelectorAll('[data-f]').forEach(b=> b.onclick = async ()=>{
     const [act,idStr] = b.dataset.f.split(':');
-    const f = S.files.find(x=>x.id===Number(idStr)); if(!f) return;
+    const f = CLOUD.files.find(x=>String(x.id)===idStr); if(!f) return;
     const u = me();
     if(act==='dl'){
       if(u.role!=='admin') return toast('仅管理员可下载文件', false);
@@ -846,7 +948,11 @@ function bindFiles(){
     } else {
       if(u.role!=='admin' && f.uploader!==u.username) return toast('只能删除自己上传的文件', false);
       if(!confirm('删除文件「'+f.name+'」？不可恢复。')) return;
-      S.files = S.files.filter(x=>x.id!==f.id); persist(); toast('已删除'); render();
+      try{
+        if(u.role==='admin'){ await sbRpc('admin_delete_file',{ p_pw:ADMIN_PW, p_id:idStr }); }
+        else { await sbRest('DELETE','sp_files?id=eq.'+idStr); }
+        toast('已删除'); await cloudLoadFiles(); render();
+      }catch(e){ toast('云端删除失败：'+e.message,false); }
     }
   });
 }
@@ -862,8 +968,8 @@ function adminSettingsHtml(){
       <div class="field"><label>原密码</label><input type="password" id="oldPw"></div>
       <div class="field"><label>新密码（6-64位）</label><input type="password" id="newPw"></div></div>
     <button class="btn pri" id="setPw" style="margin-top:10px">修改密码</button></div>
-  <div class="card"><b style="font-size:14px">关于本单文件版</b>
-    <p class="sub" style="margin-top:6px">全部数据保存在本机浏览器 localStorage：清空浏览器数据会删除全部账号/填报/文件，请定期在「数据管理」导出 Excel 备份。多人协同与网盘同步请使用天枢平台版。</p></div></div>`;
+  <div class="card"><b style="font-size:14px">关于本云端版</b>
+    <p class="sub" style="margin-top:6px">填报数据与文件保存在云端数据库（Supabase）：供应商只能看到自己提交的内容，管理员凭口令读取全部。账号体系仍保存在本机浏览器 localStorage，清空浏览器数据只影响账号不影响云端数据。</p></div></div>`;
 }
 function bindSettings(){
   root.querySelector('#setReg').onclick = ()=>{ S.settings.allowRegister = !S.settings.allowRegister; persist(); toast(S.settings.allowRegister? '已开放自助注册':'已关闭自助注册'); render(); };
@@ -897,7 +1003,7 @@ document.addEventListener('click', e=>{
   }
 });
 /* 自检钩子（window.__spTest 供自动化测试用，不影响正常使用） */
-window.__spTest = { S, MODULES, validateRow, hashPw, verifyPw, parsePaste, readXlsx, buildExport, getModule, computeAdjType, persist, saveSession };
+window.__spTest = { S, MODULES, validateRow, hashPw, verifyPw, parsePaste, readXlsx, buildExport, getModule, computeAdjType, persist, saveSession, sbRest, sbRpc, OWNER_KEY, MY, CLOUD, setAdminPw:(p)=>{ ADMIN_PW=p; } };
 /* 启动：确保管理员账号存在（ldj / 123123），任何时候缺失都会自动补建 */
 (async function ensureAdmin(){
   if(!S.users.some(u=>u.username==='ldj')){
