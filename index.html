@@ -423,16 +423,16 @@ function viewHome(){
       ? '<a class="card" style="display:flex;flex-direction:column;gap:8px;transition:.15s" href="#/fill/'+m.key+'"><b>'+esc(m.name)+'</b>'+inner+'</a>'
       : '<div class="card" style="display:flex;flex-direction:column;gap:8px;opacity:.6;border-style:dashed"><b>'+esc(m.name)+'</b>'+inner+'</div>';
   }).join('');
+  const bailOk = u && (u.role==='admin' || SUPP_IDS.includes(String(u.supplierId||'')));
+  const bailCard = bailOk
+    ? '<a class="card" style="display:flex;flex-direction:column;gap:8px;transition:.15s;border-color:#f59e0b" href="#/bail"><b>📦 主包备料消耗确认</b><p class="hint">逐行确认备料是否已消耗完成，未完成的填实存数量；仅本供应商与管理员可见，可下载本司清单</p><span style="margin-top:auto;color:#b45309;font-size:13px;font-weight:500">去确认 →</span></a>'
+    : '';
   return `<section class="hero" style="margin-bottom:18px">
     <h1 style="font-size:22px;font-weight:600">供应商信息填报</h1>
     <p>云端版：填报与文件实时保存到云端数据库，管理员可集中查看、导出与下载。支持逐行填写、Excel 整块粘贴与导入导出。</p>
     ${u? '' : '<div class="note">当前为访客身份：仅可浏览页面与下载空白模板，填报需 <a href="#/login" style="text-decoration:underline">登录或注册</a>。</div>'}
     ${u? '' : '<div style="margin-top:12px"><a class="btn" style="background:#ffffff1a;border-color:#ffffff33;color:#fff" href="#/login" id="adminEntry">⚙ 管理员入口</a></div>'}
   </section>
-  const bailOk = u && (u.role==='admin' || SUPP_IDS.includes(String(u.supplierId||'')));
-  const bailCard = bailOk
-    ? '<a class="card" style="display:flex;flex-direction:column;gap:8px;transition:.15s;border-color:#f59e0b" href="#/bail"><b>📦 主包备料消耗确认</b><p class="hint">逐行确认备料是否已消耗完成，未完成的填实存数量；仅本供应商与管理员可见，可下载本司清单</p><span style="margin-top:auto;color:#b45309;font-size:13px;font-weight:500">去确认 →</span></a>'
-    : '';
   <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:14px">${bailCard}${cards}</div>`;
 }
 
