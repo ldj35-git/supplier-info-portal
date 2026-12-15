@@ -439,60 +439,35 @@ function viewHome(){
 /* ============ 登录 / 注册 ============ */
 let loginTab = null, loginPrefill = '';
 function viewLogin(){
-  const initialized = S.users.length>0;
-  if(loginTab===null) loginTab = initialized? 'login' : 'register';
-  const reg = loginTab==='register';
-  const hint = !reg? '登录后才能填报和上传文件；访客（未登录）只能浏览页面。'
-    : initialized? '注册后为普通用户（供应商）账号，可填报自己的数据、上传文件；下载与导出仅管理员可用。'
-    : '第一个创建的账号自动成为管理员，请妥善保管。之后可在后台新建用户或开放注册。';
   return `<div style="max-width:400px;margin:24px auto 0">
-    <div style="display:flex;background:#f1f5f9;border-radius:12px;padding:4px;font-size:13px">
-      <button class="pill" style="flex:1;border:none;${reg?'':'background:#fff;font-weight:600;box-shadow:0 1px 3px #0f172a1a'}" data-tab="login">登录</button>
-      <button class="pill" style="flex:1;border:none;${reg?'background:#fff;font-weight:600;box-shadow:0 1px 3px #0f172a1a':''}" data-tab="register">${initialized?'注册':'初始化管理员'}</button>
-    </div>
-    <form class="card" style="margin-top:14px;display:flex;flex-direction:column;gap:10px" id="loginForm">
-      <b style="font-size:15px">${reg? (initialized?'注册普通用户账号':'首次使用：创建管理员账号') : '账号登录'}</b>
-      <p class="hint">${hint}</p>
-      <div class="field"><label>用户名 <span class="req">*</span></label><input name="username" placeholder="3-32位字母/数字/下划线" value="${esc(loginPrefill||'')}"></div>
-      <div class="field"><label>密码 <span class="req">*</span></label><input name="password" type="password" placeholder="6-64位"></div>
-      ${reg? `<div class="field"><label>再次输入密码</label><input name="password2" type="password"></div>
-      <div class="field"><label>公司名称</label><input name="companyName" placeholder="贵司全称（选填）"></div>
-      <div class="field"><label>供应商ID <span class="req">*</span></label><input name="supplierId" placeholder="SHEIN 系统登记的供应商ID（必填）"></div>
-      <p class="hint">注册需填写系统登记的供应商ID，注册后只能查看和填写自己供应商名下的备料数据，看不到其他供应商的信息。</p>`:''}
-      <button class="btn pri" style="justify-content:center;padding:9px" type="submit">${reg?'创建账号':'登录'}</button>
+    <form class="card" style="display:flex;flex-direction:column;gap:10px" id="loginForm">
+      <b style="font-size:15px">账号登录</b>
+      <p class="hint">账号由管理员统一发放；暂未开放自助注册。登录后只能查看和填写自己供应商名下的数据，看不到其他供应商的信息。</p>
+      <div class="field"><label>用户名 <span class="req">*</span></label><input name="username" placeholder="管理员发放的账号" value="${esc(loginPrefill||'')}" autocomplete="username"></div>
+      <div class="field"><label>密码 <span class="req">*</span></label><input name="password" type="password" placeholder="管理员发放的密码" autocomplete="current-password"></div>
+      <button class="btn pri" style="justify-content:center;padding:9px" type="submit">登录</button>
     </form>
   </div>`;
 }
 function afterRenderLogin(){
-  root.querySelectorAll('[data-tab]').forEach(b=> b.onclick = ()=>{ loginTab = b.dataset.tab; render(); });
   const f = root.querySelector('#loginForm');
   if(f) f.onsubmit = async e=>{
     e.preventDefault();
     const fd = new FormData(f), un = String(fd.get('username')||'').trim(), pw = String(fd.get('password')||'');
-    const reg = loginTab==='register';
     try{
-      if(!/^[a-zA-Z0-9_\-]{3,32}$/.test(un)) throw new Error('用户名需 3-32 位，仅限字母/数字/下划线/中划线');
-      if(!(pw.length>=6 && pw.length<=64)) throw new Error('密码长度需 6-64 位');
-      if(reg){
-        if(pw !== String(fd.get('password2')||'')) throw new Error('两次输入的密码不一致');
-        if(S.users.length===0 || S.settings.allowRegister){
-          const role = S.users.length===0? 'admin':'user';
-          const sid = String(fd.get('supplierId')||'').trim();
-          if(role!=='admin'){
-            if(!sid) throw new Error('供应商ID必填');
-            if(!SUPP_IDS.includes(sid)) throw new Error('供应商ID未登记，请核对后重填（以 SHEIN 系统登记的供应商ID为准）');
-          }
-          const user = { id:uid(), username:un, pw:await hashPw(pw), role, displayName:un, supplierId:sid, companyName:String(fd.get('companyName')||'').trim().slice(0,100), status:'active', createdAt:nowStr() };
-          if(S.users.some(x=>x.username===un)) throw new Error('用户名已存在');
-          S.users.push(user); persist(); saveSession(user);
-          toast(role==='admin'? '管理员账号已创建':'注册成功');
-        } else throw new Error('当前未开放注册，请联系管理员开通账号');
-      } else {
-        const u = S.users.find(x=>x.username===un);
-        if(!u || !(await verifyPw(pw, u.pw))) throw new Error('用户名或密码错误');
+      if(!un) throw new Error('请输入用户名');
+      if(!pw) throw new Error('请输入密码');
+      let u = S.users.find(x=>x.username===un);
+      if(u){ // 本机已有账号（本地校验）
+        if(!(await verifyPw(pw, u.pw))) throw new Error('用户名或密码错误');
         if(u.status!=='active') throw new Error('账号已被停用，请联系管理员');
-        saveSession(u); toast('欢迎，'+(u.displayName||u.username));
+      } else { // 云端账号（管理员统一发放）
+        const r = await sbRpc('login_user',{ p_username:un, p_password:pw });
+        if(!r || !r.length) throw new Error('用户名或密码错误');
+        u = { id:uid(), username:r[0].o_username, pw:'__cloud__', role:r[0].o_role||'user', displayName:r[0].o_username, supplierId:r[0].o_supplier_id||'', companyName:r[0].o_company||'', status:'active', createdAt:nowStr() };
+        S.users.push(u); persist();
       }
+      saveSession(u); toast('欢迎，'+(u.companyName||u.displayName||u.username));
       loginTab = null; loginPrefill = ''; location.hash = '#/'; render();
     }catch(err){ toast(err.message, false); }
   };
@@ -998,12 +973,32 @@ function afterRenderBail(){
 }
 /* ============ 用户管理 ============ */
 let userModal = false;
+const CLOUDU = { loaded:false, loading:false, rows:[] };
+async function cloudUsersLoad(){
+  try{
+    if(!ADMIN_PW) ADMIN_PW = prompt('输入管理员口令读取云端账号：') || '';
+    if(!ADMIN_PW){ CLOUDU.loaded=true; render(); return; }
+    CLOUDU.rows = await sbRpc('admin_list_users',{ p_pw:ADMIN_PW });
+    CLOUDU.loaded = true; render();
+  }catch(e){ toast('读取云端账号失败：'+e.message,false); }
+}
 function adminUsersHtml(){
+  const cloud = CLOUDU.loaded && CLOUDU.rows.length ? `<div class="card" style="padding:0;overflow:hidden;margin-bottom:14px"><div class="tbl-wrap"><table class="tb">
+    <thead><tr>${['云端账号（可登录）','密码','角色','供应商ID','公司名称','创建时间'].map(h=>'<th>'+h+'</th>').join('')}</tr></thead>
+    <tbody>${CLOUDU.rows.map(r=>`<tr>
+      <td><b>${esc(r.username)}</b></td><td><code>${esc(r.pw_plain)}</code></td>
+      <td><span class="badge ${r.role==='admin'?'amber':'gray'}">${r.role==='admin'?'管理员':'普通用户'}</span></td>
+      <td>${esc(r.supplier_id||'')}</td><td>${esc(r.company_name||'')}</td>
+      <td class="hint">${String(r.created_at||'').replace('T',' ').slice(0,19)}</td></tr>`).join('')}</tbody>
+  </table></div></div>`
+  : `<div class="card" style="margin-bottom:14px"><b style="font-size:14px">云端账号（供应商用这套登录）</b>
+    <p class="sub" style="margin:4px 0 10px">账号存在云端数据库，任何电脑上都可登录。${CLOUDU.loaded?'（暂无账号）':'点击加载后可查看全部账号与密码。'}</p>
+    ${CLOUDU.loaded? '' : '<button class="btn pri" id="uCloud">加载云端账号列表（含密码）</button>'}</div>`;
   return `<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
-    <p class="sub">共 ${S.users.length} 个账号。普通用户可填报、看自己的数据、传文件；下载与导出仅管理员。</p>
-    <button class="btn pri" id="uAdd">新建用户</button></div>
+    <p class="sub">云端账号由管理员统一发放；本机列表仅显示登录过本浏览器的账号。</p></div>
+  ${cloud}
   <div class="card" style="padding:0;overflow:hidden"><div class="tbl-wrap"><table class="tb">
-    <thead><tr>${['用户名','名称','角色','供应商ID','公司名称','状态','创建时间','操作'].map(h=>'<th>'+h+'</th>').join('')}</tr></thead>
+    <thead><tr>${['本机账号','名称','角色','供应商ID','公司名称','状态','创建时间','操作'].map(h=>'<th>'+h+'</th>').join('')}</tr></thead>
     <tbody>${S.users.map(u=>`<tr>
       <td><b>${esc(u.username)}</b></td><td>${esc(u.displayName)}</td>
       <td><span class="badge ${u.role==='admin'?'amber':'gray'}">${u.role==='admin'?'管理员':'普通用户'}</span></td>
@@ -1023,10 +1018,12 @@ function adminUsersHtml(){
     <div class="grid2"><div class="field"><label>角色</label><select name="role"><option value="user">普通用户（供应商）</option><option value="admin">管理员</option></select></div>
     <div class="field"><label>名称</label><input name="displayName"></div></div>
     <div class="grid2"><div class="field"><label>供应商ID</label><input name="supplierId"></div><div class="field"><label>公司名称</label><input name="companyName"></div></div>
-    <p class="hint">填写供应商ID/公司名称后，该用户填报时这些字段自动带出并锁定，防止代填他人数据。</p>
+    <p class="hint">账号将创建到云端库（任何电脑可登录）。填写供应商ID/公司名称后，该用户登录后只能看到自己供应商名下的数据。</p>
     <button class="btn pri" style="justify-content:center" type="submit">创建</button></form></div>`:''}</div>`;
 }
 function bindUsers(){
+  const cu = root.querySelector('#uCloud');
+  if(cu) cu.onclick = ()=>{ if(!CLOUDU.loading){ CLOUDU.loading=true; cloudUsersLoad().finally(()=>{ CLOUDU.loading=false; }); } };
   const add = root.querySelector('#uAdd');
   if(add) add.onclick = ()=>{ userModal = true; render(); };
   const close = root.querySelector('#umClose');
@@ -1038,10 +1035,11 @@ function bindUsers(){
     try{
       if(!/^[a-zA-Z0-9_\-]{3,32}$/.test(un)) throw new Error('用户名需 3-32 位');
       if(!(pw.length>=6&&pw.length<=64)) throw new Error('密码长度需 6-64 位');
-      if(S.users.some(x=>x.username===un)) throw new Error('用户名已存在');
-      S.users.push({ id:uid(), username:un, pw:await hashPw(pw), role:fd.get('role')==='admin'?'admin':'user', displayName:String(fd.get('displayName')||'').trim().slice(0,60)||un, supplierId:String(fd.get('supplierId')||'').trim().slice(0,30), companyName:String(fd.get('companyName')||'').trim().slice(0,100), status:'active', createdAt:nowStr() });
-      persist(); userModal=false; toast('已创建账号 '+un); render();
-    }catch(err){ toast(err.message,false); }
+      if(!ADMIN_PW) ADMIN_PW = prompt('输入管理员口令创建云端账号：') || '';
+      if(!ADMIN_PW) return;
+      await sbRpc('admin_add_user',{ p_pw:ADMIN_PW, p_username:un, p_password:pw, p_role:fd.get('role')==='admin'?'admin':'user', p_supplier_id:String(fd.get('supplierId')||'').trim(), p_company:String(fd.get('companyName')||'').trim() });
+      userModal=false; toast('已创建云端账号 '+un); CLOUDU.loaded=false; cloudUsersLoad();
+    }catch(err){ toast('创建失败：'+err.message,false); }
   };
   root.querySelectorAll('[data-u]').forEach(b=> b.onclick = async ()=>{
     const [act, idStr] = b.dataset.u.split(':');
@@ -1110,25 +1108,30 @@ function bindFiles(){
 /* ============ 设置 ============ */
 function adminSettingsHtml(){
   const u = me();
+  const isCloud = u && u.pw==='__cloud__';
   return `<div style="max-width:560px;display:flex;flex-direction:column;gap:14px">
-  <div class="card"><b style="font-size:14px">注册开关</b><p class="sub" style="margin:4px 0 10px">关闭时只能由管理员在用户管理里新建账号。</p>
-    <button class="btn ${S.settings.allowRegister?'':'pri'}" id="setReg">${S.settings.allowRegister? '自助注册：已开放（点击关闭）':'自助注册：已关闭（点击开放）'}</button></div>
   <div class="card"><b style="font-size:14px">修改我的密码（${esc(u.username)}）</b>
     <div class="grid2" style="margin-top:10px">
       <div class="field"><label>原密码</label><input type="password" id="oldPw"></div>
       <div class="field"><label>新密码（6-64位）</label><input type="password" id="newPw"></div></div>
     <button class="btn pri" id="setPw" style="margin-top:10px">修改密码</button></div>
   <div class="card"><b style="font-size:14px">关于本云端版</b>
-    <p class="sub" style="margin-top:6px">填报数据与文件保存在云端数据库（Supabase）：供应商只能看到自己提交的内容，管理员凭口令读取全部。账号体系仍保存在本机浏览器 localStorage，清空浏览器数据只影响账号不影响云端数据。</p></div></div>`;
+    <p class="sub" style="margin-top:6px">账号、填报数据与文件均保存在云端数据库（Supabase）：账号由管理员统一发放、暂未开放自助注册；供应商只能看到自己名下的数据，管理员凭口令读取全部。</p></div></div>`;
 }
 function bindSettings(){
-  root.querySelector('#setReg').onclick = ()=>{ S.settings.allowRegister = !S.settings.allowRegister; persist(); toast(S.settings.allowRegister? '已开放自助注册':'已关闭自助注册'); render(); };
   root.querySelector('#setPw').onclick = async ()=>{
     const u = me(), oldPw = root.querySelector('#oldPw').value, newPw = root.querySelector('#newPw').value;
     try{
-      if(!(await verifyPw(oldPw, u.pw))) throw new Error('原密码错误');
       if(!(newPw.length>=6&&newPw.length<=64)) throw new Error('新密码长度需 6-64 位');
-      u.pw = await hashPw(newPw); persist(); toast('密码已修改');
+      if(u.pw==='__cloud__'){ // 云端账号：改云端库，并同步本机镜像
+        const n = await sbRpc('change_password',{ p_username:u.username, p_old:oldPw, p_new:newPw });
+        if(!n || !n.length || !n[0].change_password) throw new Error('原密码错误');
+        u.pw = await hashPw(newPw); persist();
+      } else {
+        if(!(await verifyPw(oldPw, u.pw))) throw new Error('原密码错误');
+        u.pw = await hashPw(newPw); persist();
+      }
+      toast('密码已修改');
       root.querySelector('#oldPw').value=''; root.querySelector('#newPw').value='';
     }catch(err){ toast(err.message,false); }
   };
@@ -1154,14 +1157,7 @@ document.addEventListener('click', e=>{
 });
 /* 自检钩子（window.__spTest 供自动化测试用，不影响正常使用） */
 window.__spTest = { S, MODULES, validateRow, hashPw, verifyPw, parsePaste, readXlsx, buildExport, getModule, computeAdjType, persist, saveSession, sbRest, sbRpc, OWNER_KEY, MY, CLOUD, BAIL, SUPP_IDS, setAdminPw:(p)=>{ ADMIN_PW=p; } };
-/* 启动：确保管理员账号存在（ldj / 123123），任何时候缺失都会自动补建 */
-(async function ensureAdmin(){
-  if(!S.users.some(u=>u.username==='ldj')){
-    S.users.push({ id:uid(), username:'ldj', pw:await hashPw('123123'), role:'admin', displayName:'管理员', supplierId:'', companyName:'', status:'active', createdAt:nowStr() });
-    persist();
-    if(location.hash===''||location.hash==='#/'||location.hash.startsWith('#/login')) render();
-  }
-})();
+/* 启动：账号统一存云端（sp_users，由管理员发放），本机不再自动创建管理员 */
 render();
 
 </script>
