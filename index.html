@@ -147,7 +147,7 @@ async function myLoad(){
 }
 /* ============ 模块定义（与平台版一致） ============ */
 const MODULES = [
- { key:'cny-holiday', name:'供应商春节放假安排（2027）', desc:'春节放假起止、工厂开工及恢复正常产能时间登记', ready:true, fields:[
+ { key:'cny-holiday', name:'供应商春节放假安排（2027）', desc:'春节放假起止、工厂开工及恢复正常产能时间登记', ready:false, fields:[
   {key:'supplier_id',label:'供应商ID',type:'text',scope:'header',required:true,placeholder:'如：210875',maxLength:30,width:10},
   {key:'company_name',label:'公司名称',type:'text',scope:'header',required:true,placeholder:'贵司全称',maxLength:100,width:26},
   {key:'type',label:'类型',type:'select',scope:'header',required:true,options:['包材厂','彩妆成品厂','其他'],width:12},
@@ -156,7 +156,7 @@ const MODULES = [
   {key:'work_date',label:'工厂开工时间',type:'date',scope:'header',required:true,width:13},
   {key:'recover_date',label:'恢复正常产能时间',type:'date',scope:'header',placeholder:'不确定可不填',width:15},
   {key:'remark',label:'备注',type:'text',scope:'header',placeholder:'补充说明、对接人及联系方式',maxLength:300,width:30}]},
- { key:'price-adjust', name:'供应商采购订单调价', desc:'采购订单价格调整登记：原价、调整后价格及调整原因', ready:true, fields:[
+ { key:'price-adjust', name:'供应商采购订单调价', desc:'采购订单价格调整登记：原价、调整后价格及调整原因', ready:false, fields:[
   {key:'reg_date',label:'登记时间',type:'date',scope:'header',required:true,width:12},
   {key:'supplier_name',label:'供应商',type:'text',scope:'header',required:true,placeholder:'如：AL美妆-中山馥琳',maxLength:100,width:20},
   {key:'supplier_id',label:'供应商ID',type:'text',scope:'header',required:true,placeholder:'如：210875',maxLength:30,width:12},
@@ -167,7 +167,7 @@ const MODULES = [
   {key:'new_price',label:'实际调整价格',type:'number',scope:'line',required:true,placeholder:'370.08',width:13},
   {key:'adj_type',label:'类型（涨/降）',type:'select',scope:'line',required:true,opts:['升价','降价'],computed:true,width:12},
   {key:'reason',label:'修改原因',type:'text',scope:'line',required:true,placeholder:'如：日本渠道',maxLength:200,width:30}]},
- { key:'order-delay', name:'供应商采购订单作废/延期', desc:'订单发货时间修改或作废申请（一个订单一个订单号，不跨订单重复录入；订单号不带空格和标点符号）', ready:true, fields:[
+ { key:'order-delay', name:'供应商采购订单作废/延期', desc:'订单发货时间修改或作废申请（一个订单一个订单号，不跨订单重复录入；订单号不带空格和标点符号）', ready:false, fields:[
   {key:'reg_date',label:'登记时间',type:'date',scope:'header',required:true,width:12},
   {key:'supplier_name',label:'供应商',type:'text',scope:'header',required:true,placeholder:'如：AL美妆-中山馥琳',maxLength:100,width:20},
   {key:'supplier_id',label:'供应商ID',type:'text',scope:'header',required:true,placeholder:'如：210875',maxLength:30,width:12},
@@ -177,7 +177,7 @@ const MODULES = [
   {key:'sys_date',label:'系统要求发货时间',type:'date',scope:'line',required:true,width:13},
   {key:'reason',label:'修改原因',type:'text',scope:'line',required:true,placeholder:'如：南沙仓展期+7天',maxLength:200,width:26},
   {key:'warehouse',label:'仓库',type:'text',scope:'line',sugg:['佛山仓','南沙仓','线上南沙仓','线上佛山仓'],placeholder:'佛山仓/南沙仓',maxLength:30,width:12}]},
- { key:'material-stock', name:'供应商物料库存填报', desc:'按周收集物料库存：组件/料号维度的需求与库存数量', ready:true, fields:[
+ { key:'material-stock', name:'供应商物料库存填报', desc:'按周收集物料库存：组件/料号维度的需求与库存数量', ready:false, fields:[
   {key:'comp',label:'组件',type:'text',scope:'line',required:true,sugg:['彩盒','主包'],placeholder:'如：彩盒',maxLength:30,width:10},
   {key:'supplier_name',label:'供应商',type:'text',scope:'line',required:true,placeholder:'如：AL彩妆-莉来雅',maxLength:100,width:20},
   {key:'skc',label:'SKC',type:'text',scope:'line',required:true,placeholder:'sb25042468397502405',maxLength:60,width:24},
@@ -429,8 +429,11 @@ function viewHome(){
     ${u? '' : '<div class="note">当前为访客身份：仅可浏览页面与下载空白模板，填报需 <a href="#/login" style="text-decoration:underline">登录或注册</a>。</div>'}
     ${u? '' : '<div style="margin-top:12px"><a class="btn" style="background:#ffffff1a;border-color:#ffffff33;color:#fff" href="#/login" id="adminEntry">⚙ 管理员入口</a></div>'}
   </section>
-  ${u && (u.role==='admin' || SUPP_IDS.includes(String(u.supplierId||'')))? `<a class="card" style="display:flex;flex-direction:column;gap:8px;margin-bottom:14px;border-color:#f59e0b;background:#fffbeb" href="#/bail"><b>📦 主包备料消耗确认</b><p class="hint">逐行确认 8 家主包厂备料是否已消耗完成，未完成的填仓库实存数量；只有本供应商和管理员可见，支持下载本司清单。</p><span style="color:#b45309;font-size:13px;font-weight:500">去确认 →</span></a>`:''}
-  <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:14px">${cards}</div>`;
+  const bailOk = u && (u.role==='admin' || SUPP_IDS.includes(String(u.supplierId||'')));
+  const bailCard = bailOk
+    ? '<a class="card" style="display:flex;flex-direction:column;gap:8px;transition:.15s;border-color:#f59e0b" href="#/bail"><b>📦 主包备料消耗确认</b><p class="hint">逐行确认备料是否已消耗完成，未完成的填实存数量；仅本供应商与管理员可见，可下载本司清单</p><span style="margin-top:auto;color:#b45309;font-size:13px;font-weight:500">去确认 →</span></a>'
+    : '';
+  <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:14px">${bailCard}${cards}</div>`;
 }
 
 /* ============ 登录 / 注册 ============ */
