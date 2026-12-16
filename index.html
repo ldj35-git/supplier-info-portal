@@ -1059,10 +1059,11 @@ function viewBail2(){
   const head = isAdmin
     ? ['供应商','产品','类别','备包材数量(件)','合计消耗(件)','理论剩余(件)','系统状态','确认状态','实存数量(件)','备注']
     : ['产品','类别','备包材数量(件)','合计消耗(件)','理论剩余(件)','系统状态','是否已消耗完','实存数量(件)','备注'];
+  const prodCell = r => `<td style="white-space:normal;min-width:220px"><b>${esc(r.product)}</b>${r.cn_name?`<div class="hint" style="font-size:12px">${esc(r.cn_name)}</div>`:''}${r.skc_codes?`<div style="font-size:11px;color:#94a3b8;word-break:break-all;margin-top:2px">2C SKC：${esc(r.skc_codes)}</div>`:''}</td>`;
   const trs = rows.map(r=>{
     const tds = isAdmin? `<td>${esc(r.supp_name)}</td>`:'';
     return `<tr data-rid="${r.id}">
-      ${tds}<td style="white-space:normal;min-width:180px"><b>${esc(r.product)}</b></td><td>${esc(r.category||'')}</td>
+      ${tds}${prodCell(r)}<td>${esc(r.category||'')}</td>
       <td style="text-align:right">${r.backup_qty==null?'-':r.backup_qty}</td>
       <td style="text-align:right">${r.consumed_qty==null?'-':r.consumed_qty}</td>
       <td style="text-align:right">${r.remain_qty==null?'-':r.remain_qty}</td>
@@ -1077,7 +1078,7 @@ function viewBail2(){
     const rs = ed.real_stock!==undefined? ed.real_stock : (r.real_stock==null?'':String(r.real_stock));
     const rk = ed.remark!==undefined? ed.remark : (r.remark||'');
     return `<tr data-rid="${r.id}">
-      <td style="white-space:normal;min-width:180px"><b>${esc(r.product)}</b></td><td>${esc(r.category||'')}</td>
+      ${prodCell(r)}<td>${esc(r.category||'')}</td>
       <td style="text-align:right">${r.backup_qty==null?'-':r.backup_qty}</td>
       <td style="text-align:right">${r.consumed_qty==null?'-':r.consumed_qty}</td>
       <td style="text-align:right">${r.remain_qty==null?'-':r.remain_qty}</td>
@@ -1136,10 +1137,10 @@ function afterRenderBail2(){
   if(dl) dl.onclick = ()=>{
     const rows = BAIL2.rows.map(r=>{
       const e = BAIL2.edits[r.id]||{};
-      return { data:{ supp_name:r.supp_name, product:r.product, category:r.category||'', backup_qty:r.backup_qty==null?'':String(r.backup_qty), consumed_qty:r.consumed_qty==null?'':String(r.consumed_qty), remain_qty:r.remain_qty==null?'':String(r.remain_qty), status:r.status||'', consume_done:(e.consume_done!==undefined?e.consume_done:(r.consume_done||'未填写')), real_stock:(e.real_stock!==undefined?e.real_stock:(r.real_stock==null?'':String(r.real_stock))), remark:(e.remark!==undefined?e.remark:(r.remark||'')), batch:r.batch||'' }, createdAt:(r.updated_at||'').replace('T',' ').slice(0,19) };
+      return { data:{ supp_name:r.supp_name, product:r.product, cn_name:r.cn_name||'', skc_codes:r.skc_codes||'', category:r.category||'', backup_qty:r.backup_qty==null?'':String(r.backup_qty), consumed_qty:r.consumed_qty==null?'':String(r.consumed_qty), remain_qty:r.remain_qty==null?'':String(r.remain_qty), status:r.status||'', consume_done:(e.consume_done!==undefined?e.consume_done:(r.consume_done||'未填写')), real_stock:(e.real_stock!==undefined?e.real_stock:(r.real_stock==null?'':String(r.real_stock))), remark:(e.remark!==undefined?e.remark:(r.remark||'')), batch:r.batch||'' }, createdAt:(r.updated_at||'').replace('T',' ').slice(0,19) };
     });
     const mod = { key:'bail2', name:'自购主包备料剩余确认', fields:[
-      {label:'供应商',key:'supp_name'},{label:'产品',key:'product'},{label:'类别',key:'category'},
+      {label:'供应商',key:'supp_name'},{label:'产品',key:'product'},{label:'中文名',key:'cn_name'},{label:'2C SKC',key:'skc_codes'},{label:'类别',key:'category'},
       {label:'备包材数量(件)',key:'backup_qty',type:'number'},{label:'合计消耗(件)',key:'consumed_qty',type:'number'},{label:'理论剩余(件)',key:'remain_qty',type:'number'},
       {label:'系统状态',key:'status'},{label:'是否已消耗完',key:'consume_done'},{label:'实存数量(件)',key:'real_stock',type:'number'},{label:'备注',key:'remark'},{label:'批次',key:'batch'} ]};
     downloadBlob(buildExport(mod, rows), '自购主包备料确认_'+nowStr().replace(/[-: ]/g,'').slice(0,12)+'.xlsx');
