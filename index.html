@@ -387,7 +387,7 @@ function headerHtml(){
     <a class="logo" href="#/"><span class="sq">S</span>供应商信息收集平台</a>
     <div class="ops">${ops}</div></div></header>`;
 }
-async function doLogout(){ saveSession(null); BAIL.loaded=false; BAIL.rows=[]; BAIL.edits={}; toast('已退出'); location.hash='#/'; render(); }
+async function doLogout(){ saveSession(null); BAIL.loaded=false; BAIL.rows=[]; BAIL.edits={}; BAIL2.loaded=false; BAIL2.rows=[]; BAIL2.edits={}; toast('已退出'); location.hash='#/'; render(); }
 function fmtSize(n){ return n<1024? n+' B' : n<1048576? (n/1024).toFixed(1)+' KB' : (n/1048576).toFixed(2)+' MB'; }
 
 function render(){
@@ -399,6 +399,7 @@ function render(){
   else if(h.startsWith('#/login')) body = viewLogin();
   else if(h.startsWith('#/my')) body = viewMy();
   else if(h.startsWith('#/bail')) body = viewBail();
+  else if(h.startsWith('#/bail2')) body = viewBail2();
   else body = viewHome();
   root.innerHTML = headerHtml() + '<main class="wrap" style="padding:22px 20px 30px">'+body+'</main>';
   bindHeader();
@@ -407,6 +408,7 @@ function render(){
   else if(h.startsWith('#/login')) afterRenderLogin();
   else if(h.startsWith('#/my')) afterRenderMy();
   else if(h.startsWith('#/bail')) afterRenderBail();
+  else if(h.startsWith('#/bail2')) afterRenderBail2();
 }
 function bindHeader(){
   const b = root.querySelector('[data-act="logout"]');
@@ -427,13 +429,17 @@ function viewHome(){
   const bailCard = bailOk
     ? '<a class="card" style="display:flex;flex-direction:column;gap:8px;transition:.15s;border-color:#f59e0b" href="#/bail"><b>📦 主包备料消耗确认</b><p class="hint">逐行确认备料是否已消耗完成，未完成的填实存数量；仅本供应商与管理员可见，可下载本司清单</p><span style="margin-top:auto;color:#b45309;font-size:13px;font-weight:500">去确认 →</span></a>'
     : '';
+  const bail2Ok = u && (u.role==='admin' || SUPP2_IDS.includes(String(u.supplierId||'')));
+  const bail2Card = bail2Ok
+    ? '<a class="card" style="display:flex;flex-direction:column;gap:8px;transition:.15s;border-color:#f59e0b" href="#/bail2"><b>📦 自购主包备料剩余确认（成品厂）</b><p class="hint">39 个品的自购主包备料：逐行确认是否已消耗完，未消耗完的填仓库实存数量；仅本供应商与管理员可见</p><span style="margin-top:auto;color:#b45309;font-size:13px;font-weight:500">去确认 →</span></a>'
+    : '';
   return `<section class="hero" style="margin-bottom:18px">
     <h1 style="font-size:22px;font-weight:600">供应商信息填报</h1>
     <p>云端版：填报与文件实时保存到云端数据库，管理员可集中查看、导出与下载。支持逐行填写、Excel 整块粘贴与导入导出。</p>
     ${u? '' : '<div class="note">当前为访客身份：仅可浏览页面，填报需 <a href="#/login" style="text-decoration:underline">登录</a>（账号由管理员发放）。</div>'}
     ${u? '' : '<div style="margin-top:12px"><a class="btn" style="background:#ffffff1a;border-color:#ffffff33;color:#fff" href="#/login" id="adminEntry">⚙ 管理员入口</a></div>'}
   </section>
-  <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:14px">${bailCard}${cards}</div>`;
+  <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:14px">${bailCard}${bail2Card}${cards}</div>`;
 }
 
 /* ============ 登录 / 注册 ============ */
@@ -1001,6 +1007,129 @@ function afterRenderBail(){
     downloadBlob(buildExport(mod, rows), '主包备料确认_'+nowStr().replace(/[-: ]/g,'').slice(0,12)+'.xlsx');
   };
 }
+/* ============ 自购主包备料剩余确认（成品厂·39品） ============ */
+// 成品厂供应商ID白名单（管理员发放账号后登记于此）
+const SUPP2_IDS = [];
+const SUPP2_NAMES = {};
+const BAIL2 = { loaded:false, loading:false, rows:[], edits:{} };
+async function bail2Load(){
+  const u = me();
+  try{
+    let rows;
+    if(u.role==='admin'){
+      if(!ADMIN_PW) ADMIN_PW = prompt('输入管理员口令读取自购主包台账：') || '';
+      if(!ADMIN_PW){ BAIL2.loaded=true; render(); return; }
+      rows = await sbRpc('admin_read_stock2',{ p_pw:ADMIN_PW });
+    } else {
+      rows = await sbRest('GET','sp_stock2?supp_id=eq.'+encodeURIComponent(u.supplierId)+'&order=id', undefined, {'x-supp-id':u.supplierId});
+    }
+    BAIL2.rows = rows; BAIL2.edits = {}; BAIL2.loaded = true;
+    render();
+  }catch(e){ toast('读取自购主包台账失败：'+e.message,false); }
+}
+function viewBail2(){
+  const u = me();
+  if(!u) return `<div class="card" style="max-width:440px;margin:40px auto;text-align:center;padding:34px">
+    <b style="font-size:16px">备料确认需要登录</b>
+    <p class="hint" style="margin:8px 0 18px">请用管理员发放的供应商账号登录。</p>
+    <a class="btn pri" style="justify-content:center" href="#/login">去登录</a></div>`;
+  const isAdmin = u.role==='admin';
+  if(!isAdmin && !SUPP2_IDS.includes(String(u.supplierId||''))) return '<div class="card empty">你的账号没有自购主包备料核查任务。</div>';
+  if(!BAIL2.loaded) return '<div class="card empty">台账加载中…</div>';
+  const rows = BAIL2.rows;
+  if(!rows.length) return '<div class="card empty">台账中暂没有你供应商的数据，请联系管理员。</div>';
+  const done = rows.filter(r=>r.consume_done==='已完成').length;
+  const leftSum = rows.filter(r=>r.consume_done==='未完成').reduce((s,r)=>s+(Number(r.real_stock)||Number(r.remain_qty)||0),0);
+  const name = isAdmin? '全部供应商' : (SUPP2_NAMES[String(u.supplierId)]||u.companyName||u.supplierId);
+  const head = isAdmin
+    ? ['供应商','产品','类别','备包材数量(件)','合计消耗(件)','理论剩余(件)','系统状态','确认状态','实存数量(件)','备注']
+    : ['产品','类别','备包材数量(件)','合计消耗(件)','理论剩余(件)','系统状态','是否已消耗完','实存数量(件)','备注'];
+  const trs = rows.map(r=>{
+    const tds = isAdmin? `<td>${esc(r.supp_name)}</td>`:'';
+    return `<tr data-rid="${r.id}">
+      ${tds}<td style="white-space:normal;min-width:180px"><b>${esc(r.product)}</b></td><td>${esc(r.category||'')}</td>
+      <td style="text-align:right">${r.backup_qty==null?'-':r.backup_qty}</td>
+      <td style="text-align:right">${r.consumed_qty==null?'-':r.consumed_qty}</td>
+      <td style="text-align:right">${r.remain_qty==null?'-':r.remain_qty}</td>
+      <td><span class="badge ${r.status==='已用完'?'gray':(r.status==='未翻单'?'amber':'gray')}">${esc(r.status||'')}</span></td>
+      <td><span class="badge ${r.consume_done==='已完成'?'amber':'gray'}">${esc(r.consume_done||'未填写')}</span></td>
+      <td style="text-align:right">${r.real_stock==null?'-':r.real_stock}</td>
+      <td class="hint" style="white-space:normal;max-width:200px">${esc(r.remark||'')}</td></tr>`;
+  }).join('');
+  const trsEdit = rows.map(r=>{
+    const ed = BAIL2.edits[r.id]||{};
+    const cd = ed.consume_done!==undefined? ed.consume_done : (r.consume_done||'未填写');
+    const rs = ed.real_stock!==undefined? ed.real_stock : (r.real_stock==null?'':String(r.real_stock));
+    const rk = ed.remark!==undefined? ed.remark : (r.remark||'');
+    return `<tr data-rid="${r.id}">
+      <td style="white-space:normal;min-width:180px"><b>${esc(r.product)}</b></td><td>${esc(r.category||'')}</td>
+      <td style="text-align:right">${r.backup_qty==null?'-':r.backup_qty}</td>
+      <td style="text-align:right">${r.consumed_qty==null?'-':r.consumed_qty}</td>
+      <td style="text-align:right">${r.remain_qty==null?'-':r.remain_qty}</td>
+      <td>${esc(r.status||'')}</td>
+      <td><select data-f="consume_done" style="border:1px solid #e2e8f0;border-radius:8px;padding:5px 8px;font-size:13px">
+        <option value="未填写" ${cd==='未填写'?'selected':''}>未填写</option>
+        <option value="已完成" ${cd==='已完成'?'selected':''}>已消耗完</option>
+        <option value="未完成" ${cd==='未完成'?'selected':''}>未消耗完（有剩余）</option></select></td>
+      <td><input data-f="real_stock" type="number" min="0" value="${esc(rs)}" placeholder="实存几件" style="width:110px;border:1px solid #e2e8f0;border-radius:8px;padding:5px 8px;font-size:13px"></td>
+      <td><input data-f="remark" type="text" value="${esc(rk)}" placeholder="选填" style="width:150px;border:1px solid #e2e8f0;border-radius:8px;padding:5px 8px;font-size:13px"></td></tr>`;
+  }).join('');
+  const progress = isAdmin
+    ? (()=>{ const by={}; rows.forEach(r=>{ const k=r.supp_name; by[k]=by[k]||{t:0,d:0,left:0}; by[k].t++; if(r.consume_done==='已完成')by[k].d++; if(r.consume_done==='未完成')by[k].left+=(Number(r.real_stock)||Number(r.remain_qty)||0); });
+        return '<div class="card" style="margin-bottom:12px;padding:12px 14px"><b style="font-size:13px">各成品厂确认进度</b><div class="tbl-wrap" style="margin-top:8px"><table class="tb"><thead><tr><th>供应商</th><th>产品数(个)</th><th>已确认(个)</th><th>未消耗完剩余合计(件)</th></tr></thead><tbody>'
+        + Object.entries(by).map(([k,v])=>`<tr><td>${esc(k)}</td><td>${v.t}</td><td>${v.d}</td><td style="text-align:right">${v.left}</td></tr>`).join('')
+        + '</tbody></table></div></div>'; })()
+    : '';
+  return `<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;flex-wrap:wrap;gap:8px">
+    <div><h1 class="pg">自购主包备料剩余确认</h1><p class="sub">${esc(name)}｜批次 ${esc((rows[0]&&rows[0].batch)||'')}｜共 ${rows.length} 个品，已确认 ${done} 个，未消耗完剩余合计 ${leftSum} 件</p></div>
+    <div style="display:flex;gap:8px">
+      ${isAdmin? '':`<button class="btn pri" id="bail2Save" ${Object.keys(BAIL2.edits).length?'':'disabled'}>保存修改（${Object.keys(BAIL2.edits).length}）</button>`}
+      <button class="btn" id="bail2Dl">下载本${isAdmin?'批':'司'}清单</button></div></div>
+  <p class="hint" style="margin-bottom:10px">「理论剩余」是 SHEIN 按成品订单消耗算出来的理论值（备包材数量−已消耗）；请逐行确认实物是否已消耗完：已消耗完选「已消耗完」；没消耗完选「未消耗完」并填写仓库实存数量（件）。数据只有贵司和管理员可见。</p>
+  ${progress}
+  <div class="card" style="padding:0;overflow:hidden"><div class="tbl-wrap"><table class="tb">
+    <thead><tr>${head.map(h=>'<th>'+h+'</th>').join('')}</tr></thead>
+    <tbody>${isAdmin? trs : trsEdit}</tbody></table></div></div>`;
+}
+function afterRenderBail2(){
+  if(!BAIL2.loaded && !BAIL2.loading){ BAIL2.loading=true; bail2Load().finally(()=>{ BAIL2.loading=false; }); }
+  const u = me();
+  root.querySelectorAll('tr[data-rid] [data-f]').forEach(inp=>{
+    inp.onchange = ()=>{
+      const rid = inp.closest('tr').dataset.rid;
+      BAIL2.edits[rid] = BAIL2.edits[rid]||{};
+      BAIL2.edits[rid][inp.dataset.f] = inp.value;
+      const b = root.querySelector('#bail2Save');
+      if(b){ b.disabled=false; b.textContent = '保存修改（'+Object.keys(BAIL2.edits).length+'）'; }
+    };
+  });
+  const save = root.querySelector('#bail2Save');
+  if(save) save.onclick = async ()=>{
+    const ids = Object.keys(BAIL2.edits);
+    if(!ids.length) return;
+    try{
+      for(const id of ids){
+        const e = BAIL2.edits[id];
+        const body = { consume_done:e.consume_done||'未填写', real_stock:(e.real_stock===''||e.real_stock==null)? null : Number(e.real_stock), remark:e.remark!=null? e.remark : null, updated_by:u.username, updated_at:new Date().toISOString() };
+        await sbRest('PATCH','sp_stock2?id=eq.'+id, body, {'x-supp-id':u.supplierId});
+      }
+      toast('已保存 '+ids.length+' 行');
+      bail2Load();
+    }catch(err){ toast('保存失败：'+err.message,false); }
+  };
+  const dl = root.querySelector('#bail2Dl');
+  if(dl) dl.onclick = ()=>{
+    const rows = BAIL2.rows.map(r=>{
+      const e = BAIL2.edits[r.id]||{};
+      return { data:{ supp_name:r.supp_name, product:r.product, category:r.category||'', backup_qty:r.backup_qty==null?'':String(r.backup_qty), consumed_qty:r.consumed_qty==null?'':String(r.consumed_qty), remain_qty:r.remain_qty==null?'':String(r.remain_qty), status:r.status||'', consume_done:(e.consume_done!==undefined?e.consume_done:(r.consume_done||'未填写')), real_stock:(e.real_stock!==undefined?e.real_stock:(r.real_stock==null?'':String(r.real_stock))), remark:(e.remark!==undefined?e.remark:(r.remark||'')), batch:r.batch||'' }, createdAt:(r.updated_at||'').replace('T',' ').slice(0,19) };
+    });
+    const mod = { key:'bail2', name:'自购主包备料剩余确认', fields:[
+      {label:'供应商',key:'supp_name'},{label:'产品',key:'product'},{label:'类别',key:'category'},
+      {label:'备包材数量(件)',key:'backup_qty',type:'number'},{label:'合计消耗(件)',key:'consumed_qty',type:'number'},{label:'理论剩余(件)',key:'remain_qty',type:'number'},
+      {label:'系统状态',key:'status'},{label:'是否已消耗完',key:'consume_done'},{label:'实存数量(件)',key:'real_stock',type:'number'},{label:'备注',key:'remark'},{label:'批次',key:'batch'} ]};
+    downloadBlob(buildExport(mod, rows), '自购主包备料确认_'+nowStr().replace(/[-: ]/g,'').slice(0,12)+'.xlsx');
+  };
+}
 /* ============ 用户管理 ============ */
 let userModal = false;
 const CLOUDU = { loaded:false, loading:false, rows:[] };
@@ -1185,7 +1314,7 @@ document.addEventListener('click', e=>{
   }
 });
 /* 自检钩子（window.__spTest 供自动化测试用，不影响正常使用） */
-window.__spTest = { S, MODULES, validateRow, hashPw, verifyPw, parsePaste, readXlsx, buildExport, getModule, computeAdjType, persist, saveSession, sbRest, sbRpc, OWNER_KEY, MY, CLOUD, BAIL, SUPP_IDS, setAdminPw:(p)=>{ ADMIN_PW=p; } };
+window.__spTest = { S, MODULES, validateRow, hashPw, verifyPw, parsePaste, readXlsx, buildExport, getModule, computeAdjType, persist, saveSession, sbRest, sbRpc, OWNER_KEY, MY, CLOUD, BAIL, BAIL2, SUPP_IDS, SUPP2_IDS, setAdminPw:(p)=>{ ADMIN_PW=p; } };
 /* 启动：账号统一存云端（sp_users，由管理员发放），本机不再自动创建管理员 */
 render();
 
