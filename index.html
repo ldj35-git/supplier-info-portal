@@ -398,8 +398,8 @@ function render(){
   else if(h.startsWith('#/admin')) body = viewAdmin();
   else if(h.startsWith('#/login')) body = viewLogin();
   else if(h.startsWith('#/my')) body = viewMy();
-  else if(h.startsWith('#/bail')) body = viewBail();
   else if(h.startsWith('#/bail2')) body = viewBail2();
+  else if(h.startsWith('#/bail')) body = viewBail();
   else body = viewHome();
   root.innerHTML = headerHtml() + '<main class="wrap" style="padding:22px 20px 30px">'+body+'</main>';
   bindHeader();
@@ -407,8 +407,8 @@ function render(){
   else if(h.startsWith('#/admin')) afterRenderAdmin();
   else if(h.startsWith('#/login')) afterRenderLogin();
   else if(h.startsWith('#/my')) afterRenderMy();
-  else if(h.startsWith('#/bail')) afterRenderBail();
   else if(h.startsWith('#/bail2')) afterRenderBail2();
+  else if(h.startsWith('#/bail')) afterRenderBail();
 }
 function bindHeader(){
   const b = root.querySelector('[data-act="logout"]');
