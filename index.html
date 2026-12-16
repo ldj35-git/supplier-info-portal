@@ -438,31 +438,56 @@ function viewHome(){
 
 /* ============ 登录 / 注册 ============ */
 let loginTab = null, loginPrefill = '';
+// 密码容错：去空格、全角转半角（手机键盘首字母自动大写/输入法全角/复制带空格都能登录）
+function normPw(t){
+  let s = String(t||'').replace(/\u3000/g,' ').replace(/[\uFF01-\uFF5E]/g, c=>String.fromCharCode(c.charCodeAt(0)-0xFEE0));
+  return s.replace(/\s+/g,'');
+}
 function viewLogin(){
   return `<div style="max-width:400px;margin:24px auto 0">
     <form class="card" style="display:flex;flex-direction:column;gap:10px" id="loginForm">
       <b style="font-size:15px">账号登录</b>
       <p class="hint">账号由管理员统一发放；暂未开放自助注册。登录后只能查看和填写自己供应商名下的数据，看不到其他供应商的信息。</p>
       <div class="field"><label>用户名 <span class="req">*</span></label><input name="username" placeholder="管理员发放的账号" value="${esc(loginPrefill||'')}" autocomplete="username"></div>
-      <div class="field"><label>密码 <span class="req">*</span></label><input name="password" type="password" placeholder="管理员发放的密码" autocomplete="current-password"></div>
+      <div class="field"><label>密码 <span class="req">*</span></label>
+        <div style="position:relative">
+          <input name="password" type="password" placeholder="管理员发放的密码" autocomplete="current-password" style="width:100%;padding-right:48px;box-sizing:border-box">
+          <button type="button" data-act="togglePw" style="position:absolute;right:8px;top:50%;transform:translateY(-50%);border:none;background:none;cursor:pointer;font-size:13px;color:#64748b;padding:2px">显示</button>
+        </div></div>
       <button class="btn pri" style="justify-content:center;padding:9px" type="submit">登录</button>
     </form>
   </div>`;
 }
 function afterRenderLogin(){
   const f = root.querySelector('#loginForm');
+  const tg = f && f.querySelector('[data-act=togglePw]');
+  if(tg) tg.onclick = ()=>{
+    const inp = f.querySelector('[name=password]');
+    const show = inp.type==='password';
+    inp.type = show? 'text':'password';
+    tg.textContent = show? '隐藏':'显示';
+    inp.focus();
+  };
   if(f) f.onsubmit = async e=>{
     e.preventDefault();
-    const fd = new FormData(f), un = String(fd.get('username')||'').trim(), pw = String(fd.get('password')||'');
+    const fd = new FormData(f), un = String(fd.get('username')||'').trim();
+    const base = normPw(fd.get('password'));
+    const cands = [...new Set([base, base.toLowerCase(), base.toUpperCase()])].filter(Boolean);
     try{
       if(!un) throw new Error('请输入用户名');
-      if(!pw) throw new Error('请输入密码');
+      if(!cands.length) throw new Error('请输入密码');
       let u = S.users.find(x=>x.username===un);
       if(u){ // 本机已有账号（本地校验）
-        if(!(await verifyPw(pw, u.pw))) throw new Error('用户名或密码错误');
+        let ok = false;
+        for(const c of cands){ if(await verifyPw(c, u.pw)){ ok = true; break; } }
+        if(!ok) throw new Error('用户名或密码错误');
         if(u.status!=='active') throw new Error('账号已被停用，请联系管理员');
       } else { // 云端账号（管理员统一发放）
-        const r = await sbRpc('login_user',{ p_username:un, p_password:pw });
+        let r = null;
+        for(const c of cands){
+          r = await sbRpc('login_user',{ p_username:un, p_password:c }).catch(()=>null);
+          if(r && r.length) break;
+        }
         if(!r || !r.length) throw new Error('用户名或密码错误');
         u = { id:uid(), username:r[0].o_username, pw:'__cloud__', role:r[0].o_role||'user', displayName:r[0].o_username, supplierId:r[0].o_supplier_id||'', companyName:r[0].o_company||'', status:'active', createdAt:nowStr() };
         S.users.push(u); persist();
@@ -1120,7 +1145,7 @@ function adminSettingsHtml(){
 }
 function bindSettings(){
   root.querySelector('#setPw').onclick = async ()=>{
-    const u = me(), oldPw = root.querySelector('#oldPw').value, newPw = root.querySelector('#newPw').value;
+    const u = me(), oldPw = normPw(root.querySelector('#oldPw').value), newPw = normPw(root.querySelector('#newPw').value);
     try{
       if(!(newPw.length>=6&&newPw.length<=64)) throw new Error('新密码长度需 6-64 位');
       if(u.pw==='__cloud__'){ // 云端账号：改云端库，并同步本机镜像
