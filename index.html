@@ -477,20 +477,25 @@ function afterRenderLogin(){
       if(!un) throw new Error('请输入用户名');
       if(!cands.length) throw new Error('请输入密码');
       let u = S.users.find(x=>x.username===un);
-      if(u){ // 本机已有账号（本地校验）
+      if(u && u.pw!=='__cloud__'){ // 纯本机账号（本地校验）
         let ok = false;
         for(const c of cands){ if(await verifyPw(c, u.pw)){ ok = true; break; } }
         if(!ok) throw new Error('用户名或密码错误');
         if(u.status!=='active') throw new Error('账号已被停用，请联系管理员');
-      } else { // 云端账号（管理员统一发放）
+      } else { // 云端账号（管理员统一发放；含本机镜像 pw='__cloud__' 的二次登录）
         let r = null;
         for(const c of cands){
           r = await sbRpc('login_user',{ p_username:un, p_password:c }).catch(()=>null);
           if(r && r.length) break;
         }
         if(!r || !r.length) throw new Error('用户名或密码错误');
-        u = { id:uid(), username:r[0].o_username, pw:'__cloud__', role:r[0].o_role||'user', displayName:r[0].o_username, supplierId:r[0].o_supplier_id||'', companyName:r[0].o_company||'', status:'active', createdAt:nowStr() };
-        S.users.push(u); persist();
+        if(u){ // 已有本机镜像：刷新资料即可，避免重复堆积
+          Object.assign(u, { role:r[0].o_role||'user', supplierId:r[0].o_supplier_id||'', companyName:r[0].o_company||'' });
+        } else {
+          u = { id:uid(), username:r[0].o_username, pw:'__cloud__', role:r[0].o_role||'user', displayName:r[0].o_username, supplierId:r[0].o_supplier_id||'', companyName:r[0].o_company||'', status:'active', createdAt:nowStr() };
+          S.users.push(u);
+        }
+        persist();
       }
       saveSession(u); toast('欢迎，'+(u.companyName||u.displayName||u.username));
       loginTab = null; loginPrefill = ''; location.hash = '#/'; render();
@@ -1148,10 +1153,9 @@ function bindSettings(){
     const u = me(), oldPw = normPw(root.querySelector('#oldPw').value), newPw = normPw(root.querySelector('#newPw').value);
     try{
       if(!(newPw.length>=6&&newPw.length<=64)) throw new Error('新密码长度需 6-64 位');
-      if(u.pw==='__cloud__'){ // 云端账号：改云端库，并同步本机镜像
+      if(u.pw==='__cloud__'){ // 云端账号：只改云端库；本机镜像密码位保持 __cloud__，登录时始终走云端校验
         const n = await sbRpc('change_password',{ p_username:u.username, p_old:oldPw, p_new:newPw });
         if(!n || !n.length || !n[0].change_password) throw new Error('原密码错误');
-        u.pw = await hashPw(newPw); persist();
       } else {
         if(!(await verifyPw(oldPw, u.pw))) throw new Error('原密码错误');
         u.pw = await hashPw(newPw); persist();
