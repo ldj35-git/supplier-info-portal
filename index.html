@@ -868,6 +868,15 @@ async function afterRenderAdmin(){
   q('#pgPrev').onclick = ()=>{ A.page--; render(); };
   q('#pgNext').onclick = ()=>{ A.page++; render(); };
 }
+// 数量清洗：全角转半角、去千分位逗号/空格/常见单位；空→null，非法→NaN
+function normNum(v){
+  if(v==null) return null;
+  let s = String(v).replace(/[０-９]/g, c=>String.fromCharCode(c.charCodeAt(0)-0xFEE0))
+    .replace(/[，,、\s\u3000]/g,'').replace(/(件|个|支|pcs|pcs)/gi,'');
+  if(s==='') return null;
+  const n = Number(s);
+  return isNaN(n)? NaN : n;
+}
 /* ============ 主包备料消耗确认 ============ */
 // 8家主包厂全部已登记系统供应商ID
 const SUPP_IDS = ['2268254','2232815','11499940','2408664','2266661','2232803','2230575','2154968'];
@@ -984,10 +993,14 @@ function afterRenderBail(){
   if(save) save.onclick = async ()=>{
     const ids = Object.keys(BAIL.edits);
     if(!ids.length) return;
+    for(const id of ids){
+      const rs = normNum(BAIL.edits[id].real_stock);
+      if(Number.isNaN(rs)){ toast('实存数量「'+BAIL.edits[id].real_stock+'」不是有效数字，请修改后再保存',false); return; }
+    }
     try{
       for(const id of ids){
         const e = BAIL.edits[id];
-        const body = { consume_done:e.consume_done||'未填写', real_stock:(e.real_stock===''||e.real_stock==null)? null : Number(e.real_stock), remark:e.remark!=null? e.remark : null, updated_by:u.username, updated_at:new Date().toISOString() };
+        const body = { consume_done:e.consume_done||'未填写', real_stock:normNum(e.real_stock), remark:e.remark!=null? e.remark : null, updated_by:u.username, updated_at:new Date().toISOString() };
         await sbRest('PATCH','sp_stock?id=eq.'+id, body, {'x-supp-id':u.supplierId});
       }
       toast('已保存 '+ids.length+' 行');
@@ -1123,10 +1136,14 @@ function afterRenderBail2(){
   if(save) save.onclick = async ()=>{
     const ids = Object.keys(BAIL2.edits);
     if(!ids.length) return;
+    for(const id of ids){
+      const rs = normNum(BAIL2.edits[id].real_stock);
+      if(Number.isNaN(rs)){ toast('实存数量「'+BAIL2.edits[id].real_stock+'」不是有效数字，请修改后再保存',false); return; }
+    }
     try{
       for(const id of ids){
         const e = BAIL2.edits[id];
-        const body = { consume_done:e.consume_done||'未填写', real_stock:(e.real_stock===''||e.real_stock==null)? null : Number(e.real_stock), remark:e.remark!=null? e.remark : null, updated_by:u.username, updated_at:new Date().toISOString() };
+        const body = { consume_done:e.consume_done||'未填写', real_stock:normNum(e.real_stock), remark:e.remark!=null? e.remark : null, updated_by:u.username, updated_at:new Date().toISOString() };
         await sbRest('PATCH','sp_stock2?id=eq.'+id, body, {'x-supp-id':u.supplierId});
       }
       toast('已保存 '+ids.length+' 行');
