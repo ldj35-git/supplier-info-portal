@@ -1000,7 +1000,8 @@ function afterRenderBail(){
     try{
       for(const id of ids){
         const e = BAIL.edits[id];
-        const body = { consume_done:e.consume_done||'未填写', real_stock:normNum(e.real_stock), remark:e.remark!=null? e.remark : null, updated_by:u.username, updated_at:new Date().toISOString() };
+        const r0 = BAIL.rows.find(x=>x.id===id)||{};
+        const body = { consume_done: e.consume_done!==undefined? e.consume_done : (r0.consume_done||'未填写'), real_stock: e.real_stock!==undefined? normNum(e.real_stock) : (r0.real_stock==null? null : r0.real_stock), remark: e.remark!==undefined? e.remark : (r0.remark||null), updated_by:u.username, updated_at:new Date().toISOString() };
         await sbRest('PATCH','sp_stock?id=eq.'+id, body, {'x-supp-id':u.supplierId});
       }
       toast('已保存 '+ids.length+' 行');
@@ -1143,7 +1144,8 @@ function afterRenderBail2(){
     try{
       for(const id of ids){
         const e = BAIL2.edits[id];
-        const body = { consume_done:e.consume_done||'未填写', real_stock:normNum(e.real_stock), remark:e.remark!=null? e.remark : null, updated_by:u.username, updated_at:new Date().toISOString() };
+        const r0 = BAIL2.rows.find(x=>x.id===id)||{};
+        const body = { consume_done: e.consume_done!==undefined? e.consume_done : (r0.consume_done||'未填写'), real_stock: e.real_stock!==undefined? normNum(e.real_stock) : (r0.real_stock==null? null : r0.real_stock), remark: e.remark!==undefined? e.remark : (r0.remark||null), updated_by:u.username, updated_at:new Date().toISOString() };
         await sbRest('PATCH','sp_stock2?id=eq.'+id, body, {'x-supp-id':u.supplierId});
       }
       toast('已保存 '+ids.length+' 行');
