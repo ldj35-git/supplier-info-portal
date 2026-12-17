@@ -957,7 +957,7 @@ function viewBail(){
         <option value="未填写" ${cd==='未填写'?'selected':''}>未填写</option>
         <option value="已完成" ${cd==='已完成'?'selected':''}>已完成消耗</option>
         <option value="未完成" ${cd==='未完成'?'selected':''}>未完成（有剩余）</option></select></td>
-      <td><input data-f="real_stock" type="number" min="0" value="${esc(rs)}" placeholder="实存几件" style="width:110px;border:1px solid #e2e8f0;border-radius:8px;padding:5px 8px;font-size:13px"></td>
+      <td><input data-f="real_stock" type="text" inputmode="decimal" value="${esc(rs)}" placeholder="实存几件" style="width:110px;border:1px solid #e2e8f0;border-radius:8px;padding:5px 8px;font-size:13px"></td>
       <td><input data-f="remark" type="text" value="${esc(rk)}" placeholder="选填" style="width:160px;border:1px solid #e2e8f0;border-radius:8px;padding:5px 8px;font-size:13px"></td></tr>`;
   }).join('');
   const progress = isAdmin
@@ -1100,7 +1100,7 @@ function viewBail2(){
         <option value="未填写" ${cd==='未填写'?'selected':''}>未填写</option>
         <option value="已完成" ${cd==='已完成'?'selected':''}>已消耗完</option>
         <option value="未完成" ${cd==='未完成'?'selected':''}>未消耗完（有剩余）</option></select></td>
-      <td><input data-f="real_stock" type="number" min="0" value="${esc(rs)}" placeholder="实存几件" style="width:110px;border:1px solid #e2e8f0;border-radius:8px;padding:5px 8px;font-size:13px"></td>
+      <td><input data-f="real_stock" type="text" inputmode="decimal" value="${esc(rs)}" placeholder="实存几件" style="width:110px;border:1px solid #e2e8f0;border-radius:8px;padding:5px 8px;font-size:13px"></td>
       <td><input data-f="remark" type="text" value="${esc(rk)}" placeholder="选填" style="width:150px;border:1px solid #e2e8f0;border-radius:8px;padding:5px 8px;font-size:13px"></td></tr>`;
   }).join('');
   const progress = isAdmin
