@@ -398,7 +398,6 @@ function render(){
   else if(h.startsWith('#/admin')) body = viewAdmin();
   else if(h.startsWith('#/login')) body = viewLogin();
   else if(h.startsWith('#/my')) body = viewMy();
-  else if(h.startsWith('#/ship')) body = viewShip();
   else if(h.startsWith('#/bail2')) body = viewBail2();
   else if(h.startsWith('#/bail')) body = viewBail();
   else body = viewHome();
@@ -414,15 +413,6 @@ function render(){
 function bindHeader(){
   const b = root.querySelector('[data-act="logout"]');
   if(b) b.onclick = doLogout;
-}
-/* ============ 供应商发货反馈收集看板（静态加密页，凭密码查看） ============ */
-const SHIP_BOARDS = [ { name:'上海臻臣', href:'ship/zhenchen.html' } ];
-function viewShip(){
-  const rows = SHIP_BOARDS.map(b=>`<tr><td><b>${esc(b.name)}</b></td><td><a class="btn pri" href="${b.href}" target="_blank" rel="noopener">打开看板（需密码）</a></td></tr>`).join('');
-  return `<div style="margin-bottom:10px"><h1 class="pg">供应商发货反馈收集看板</h1>
-    <p class="sub">每家供应商一个看板、一个专属密码，密码由 SHEIN 计划同事单独发放；输错密码看不到任何订单数据。看板每天更新。</p></div>
-  <div class="card" style="max-width:640px"><div class="tbl-wrap"><table class="tb"><thead><tr><th>供应商</th><th>看板</th></tr></thead><tbody>${rows}</tbody></table></div>
-  <p class="hint" style="margin-top:10px">打开后可按「要求发货日」日历筛选订单，查看逾期、未来 5 天要发、库存不足 10 天的订单及对应物料单；在页面上填写交期与备注后，可下载或复制发回给 SHEIN。</p></div>`;
 }
 /* ============ 首页 ============ */
 function viewHome(){
@@ -443,13 +433,13 @@ function viewHome(){
   const bail2Card = bail2Ok
     ? '<a class="card" style="display:flex;flex-direction:column;gap:8px;transition:.15s;border-color:#f59e0b" href="#/bail2"><b>📦 自购主包备料剩余确认（成品厂）</b><p class="hint">39 个品的自购主包备料：逐行确认是否已消耗完，未消耗完的填仓库实存数量；仅本供应商与管理员可见</p><span style="margin-top:auto;color:#b45309;font-size:13px;font-weight:500">去确认 →</span></a>'
     : '';
-  const shipCard = '<a class="card" style="display:flex;flex-direction:column;gap:8px;transition:.15s;border-color:#0ea5e9" href="#/ship"><b>🚚 供应商发货反馈收集看板</b><p class="hint">按要求发货日查看贵司未发货订单、逾期与断货情况，并反馈发货交期；凭 SHEIN 提供的专属密码查看，每天更新</p><span style="margin-top:auto;color:#0369a1;font-size:13px;font-weight:500">去查看 →</span></a>';  return `<section class="hero" style="margin-bottom:18px">
+  return `<section class="hero" style="margin-bottom:18px">
     <h1 style="font-size:22px;font-weight:600">供应商信息填报</h1>
     <p>云端版：填报与文件实时保存到云端数据库，管理员可集中查看、导出与下载。支持逐行填写、Excel 整块粘贴与导入导出。</p>
     ${u? '' : '<div class="note">当前为访客身份：仅可浏览页面，填报需 <a href="#/login" style="text-decoration:underline">登录</a>（账号由管理员发放）。</div>'}
     ${u? '' : '<div style="margin-top:12px"><a class="btn" style="background:#ffffff1a;border-color:#ffffff33;color:#fff" href="#/login" id="adminEntry">⚙ 管理员入口</a></div>'}
   </section>
-  <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:14px">${shipCard}${bailCard}${bail2Card}${cards}</div>`;
+  <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:14px">${bailCard}${bail2Card}${cards}</div>`;
 }
 
 /* ============ 登录 / 注册 ============ */
