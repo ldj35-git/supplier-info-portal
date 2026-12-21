@@ -427,11 +427,11 @@ function viewHome(){
   }).join('');
   const bailOk = u && (u.role==='admin' || SUPP_IDS.includes(String(u.supplierId||'')));
   const bailCard = bailOk
-    ? '<a class="card" style="display:flex;flex-direction:column;gap:8px;transition:.15s;border-color:#f59e0b" href="#/bail"><b>📦 主包备料消耗确认</b><p class="hint">逐行确认备料是否已消耗完成，未完成的填实存数量；仅本供应商与管理员可见，可下载本司清单</p><span style="margin-top:auto;color:#b45309;font-size:13px;font-weight:500">去确认 →</span></a>'
+    ? '<a class="card" style="display:flex;flex-direction:column;gap:8px;transition:.15s;border-color:#f59e0b" href="#/bail"><b>📦 客供主包剩余确认（主包厂）</b><p class="hint">2026-12-21 批次：按主包料号逐料号核对仓库实际剩余，已消耗完或未消耗完（填实存数量）；仅本供应商与管理员可见，可下载本司清单</p><span style="margin-top:auto;color:#b45309;font-size:13px;font-weight:500">去确认 →</span></a>'
     : '';
   const bail2Ok = u && (u.role==='admin' || SUPP2_IDS.includes(String(u.supplierId||'')));
   const bail2Card = bail2Ok
-    ? '<a class="card" style="display:flex;flex-direction:column;gap:8px;transition:.15s;border-color:#f59e0b" href="#/bail2"><b>📦 自购主包备料剩余确认（成品厂）</b><p class="hint">39 个品的自购主包备料：逐行确认是否已消耗完，未消耗完的填仓库实存数量；仅本供应商与管理员可见</p><span style="margin-top:auto;color:#b45309;font-size:13px;font-weight:500">去确认 →</span></a>'
+    ? '<a class="card" style="display:flex;flex-direction:column;gap:8px;transition:.15s;border-color:#f59e0b" href="#/bail2"><b>📦 自购主包剩余确认（成品厂）</b><p class="hint">2026-12-21 批次：成品厂自购主包的剩余库存核对，逐行确认是否已消耗完，未消耗完的填仓库实存数量；仅本供应商与管理员可见</p><span style="margin-top:auto;color:#b45309;font-size:13px;font-weight:500">去确认 →</span></a>'
     : '';
   return `<section class="hero" style="margin-bottom:18px">
     <h1 style="font-size:22px;font-weight:600">供应商信息填报</h1>
@@ -877,9 +877,9 @@ function normNum(v){
   const n = Number(s);
   return isNaN(n)? NaN : n;
 }
-/* ============ 主包备料消耗确认 ============ */
-// 8家主包厂全部已登记系统供应商ID
-const SUPP_IDS = ['2268254','2232815','11499940','2408664','2266661','2232803','2230575','2154968'];
+/* ============ 客供主包剩余确认（主包厂） ============ */
+// 10家主包厂全部已登记系统供应商ID（2026-12-21 批次新增 富勤2255643、金宣发2232813）
+const SUPP_IDS = ['2268254','2232815','11499940','2408664','2266661','2232803','2230575','2154968','2255643','2232813'];
 const SUPP_NAMES = {
   '2268254':'比优特（苏州）塑胶科技有限公司',
   '2232815':'苏州艾迈实业有限公司',
@@ -889,6 +889,8 @@ const SUPP_NAMES = {
   '2232803':'广东新晶玻璃有限公司',
   '2230575':'浙江阿克希龙舜华铝塑业有限公司',
   '2154968':'广东益发塑胶实业有限公司',
+  '2255643':'中山市富勤塑胶有限公司',
+  '2232813':'惠州市金宣发智能包装科技有限公司',
 };
 const BAIL = { loaded:false, loading:false, rows:[], edits:{} };
 async function bailLoad(){
@@ -923,22 +925,21 @@ function viewBail(){
   const remainSum = undone.reduce((s,r)=>s+(Number(r.real_stock)||Number(r.remain_qty)||0),0);
   const name = isAdmin? '全部供应商' : (SUPP_NAMES[String(u.supplierId)]||u.companyName||u.supplierId);
   const head = isAdmin
-    ? ['供应商','主包料号','物料名称','对应产品','备包材数量(件)','系统剩余(件)','系统备料单量(件)','确认状态','实存数量(件)','备注']
-    : ['主包料号','物料名称','对应产品','备包材数量(件)','系统剩余(件)','系统备料单量(件)','是否已消耗完','实存数量(件)','备注'];
+    ? ['供应商','主包料号','物料名称','对应产品','本次要求','备包材数量(件)','系统剩余(件)','上次反馈实存(件)','12-16后新下单(件)','确认状态','实存数量(件)','备注']
+    : ['主包料号','物料名称','对应产品','本次要求','备包材数量(件)','系统剩余(件)','上次反馈实存(件)','12-16后新下单(件)','是否已消耗完','实存数量(件)','备注'];
+  const reqBadge = r => r.requirement==='必填' ? '<span class="badge amber">必填</span>' : (r.requirement? '<span class="badge gray">建议复核</span>' : '');
   const trs = rows.map(r=>{
-    const ed = BAIL.edits[r.id]||{};
-    const cd = ed.consume_done!==undefined? ed.consume_done : (r.consume_done||'未填写');
-    const rs = ed.real_stock!==undefined? ed.real_stock : (r.real_stock==null?'':String(r.real_stock));
-    const rk = ed.remark!==undefined? ed.remark : (r.remark||'');
     const tds = isAdmin
       ? `<td>${esc(r.supp_name)}</td><td><b>${esc(r.mat_no)}</b></td>`
       : `<td><b>${esc(r.mat_no)}</b></td>`;
     return `<tr data-rid="${r.id}">
-      ${tds}<td>${esc(r.mat_name||'')}</td><td>${esc(r.product||'')}</td>
+      ${tds}<td style="white-space:normal">${esc(r.mat_name||'')}${r.sys_note?`<div class="hint" style="font-size:12px;font-weight:normal;color:#b45309">${esc(r.sys_note)}</div>`:''}</td><td>${esc(r.product||'')}</td>
+      <td>${reqBadge(r)}</td>
       <td style="text-align:right">${r.backup_qty==null?'-':r.backup_qty}</td>
       <td style="text-align:right">${r.remain_qty==null?'-':r.remain_qty}</td>
-      <td style="text-align:right">${r.sys_order_qty==null?'-':r.sys_order_qty}</td>
-      <td><span class="badge ${r.consume_done==='已完成'?'amber':(r.consume_done==='未完成'?'gray':'gray')}">${esc(r.consume_done||'未填写')}</span>${r.status==='已用完'?' <span class="hint">(系统口径:已用完)</span>':''}</td>
+      <td style="text-align:right">${r.last_real==null?'-':r.last_real}</td>
+      <td style="text-align:right">${r.new_orders==null?'-':r.new_orders}</td>
+      <td><span class="badge ${r.consume_done==='已完成'?'amber':(r.consume_done==='未完成'?'gray':'gray')}">${esc(r.consume_done||'未填写')}</span></td>
       <td style="text-align:right">${r.real_stock==null?'-':r.real_stock}</td>
       <td class="hint" style="white-space:normal;max-width:220px">${esc(r.remark||'')}</td></tr>`;
   }).join('');
@@ -949,10 +950,12 @@ function viewBail(){
     const rs = ed.real_stock!==undefined? ed.real_stock : (r.real_stock==null?'':String(r.real_stock));
     const rk = ed.remark!==undefined? ed.remark : (r.remark||'');
     return `<tr data-rid="${r.id}">
-      <td><b>${esc(r.mat_no)}</b></td><td>${esc(r.mat_name||'')}</td><td>${esc(r.product||'')}</td>
+      <td><b>${esc(r.mat_no)}</b></td><td style="white-space:normal">${esc(r.mat_name||'')}${r.sys_note?`<div class="hint" style="font-size:12px;color:#b45309">${esc(r.sys_note)}</div>`:''}</td><td>${esc(r.product||'')}</td>
+      <td>${reqBadge(r)}</td>
       <td style="text-align:right">${r.backup_qty==null?'-':r.backup_qty}</td>
       <td style="text-align:right">${r.remain_qty==null?'-':r.remain_qty}</td>
-      <td style="text-align:right">${r.sys_order_qty==null?'-':r.sys_order_qty}</td>
+      <td style="text-align:right">${r.last_real==null?'-':r.last_real}</td>
+      <td style="text-align:right">${r.new_orders==null?'-':r.new_orders}</td>
       <td><select data-f="consume_done" style="border:1px solid #e2e8f0;border-radius:8px;padding:5px 8px;font-size:13px">
         <option value="未填写" ${cd==='未填写'?'selected':''}>未填写</option>
         <option value="已完成" ${cd==='已完成'?'selected':''}>已完成消耗</option>
@@ -967,11 +970,11 @@ function viewBail(){
         + '</tbody></table></div></div>'; })()
     : '';
   return `<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;flex-wrap:wrap;gap:8px">
-    <div><h1 class="pg">主包备料消耗确认</h1><p class="sub">${esc(name)}｜批次 ${esc((rows[0]&&rows[0].batch)||'')}｜共 ${rows.length} 个主包料号，已确认 ${done} 个，未完成剩余合计 ${remainSum} 件</p></div>
+    <div><h1 class="pg">客供主包剩余确认</h1><p class="sub">${esc(name)}｜批次 ${esc((rows[0]&&rows[0].batch)||'')}｜共 ${rows.length} 个主包料号，已确认 ${done} 个，未完成剩余合计 ${remainSum} 件</p></div>
     <div style="display:flex;gap:8px">
       ${editable? `<button class="btn pri" id="bailSave" ${Object.keys(BAIL.edits).length?'':'disabled'}>保存修改（${Object.keys(BAIL.edits).length}）</button>`:''}
       <button class="btn" id="bailDl">下载本${isAdmin?'批':'司'}清单</button></div></div>
-  <p class="hint" style="margin-bottom:10px">「系统剩余」是 SHEIN 按 RPMS 消耗算出来的理论值；请逐行确认是否已实际消耗完：已消耗完选「已完成」；没消耗完选「未完成」并填写仓库实存数量（件）。数据只有贵司和管理员可见，其他供应商看不到。</p>
+  <p class="hint" style="margin-bottom:10px"><b>本次要求</b>：必填＝新增料号或上次没回；建议复核＝上次报了有剩余、之后又下过单或剩余较多。<br>「系统剩余」是 SHEGLAM 按 RPMS 消耗算出来的理论值，只作参考；「上次反馈实存」「12-16后新下单」也列在表里——上次报的实存如果没扣这笔新单，这次请一并扣掉。<br>请逐料号确认仓库实际剩余（只算为 SHEGLAM 备的、还没交货的主包，已交给成品厂的不算）：已消耗完选「已完成消耗」；没消耗完选「未完成（有剩余）」并填写实存数量（件），用完填 0；特殊情况写「备注」。数据只有贵司和管理员可见。</p>
   ${progress}
   <div class="card" style="padding:0;overflow:hidden"><div class="tbl-wrap"><table class="tb">
     <thead><tr>${head.map(h=>'<th>'+h+'</th>').join('')}</tr></thead>
@@ -1012,18 +1015,18 @@ function afterRenderBail(){
   if(dl) dl.onclick = ()=>{
     const rows = BAIL.rows.map(r=>{
       const e = BAIL.edits[r.id]||{};
-      return { data:{ supp_name:r.supp_name, mat_no:r.mat_no, mat_name:r.mat_name||'', product:r.product||'', backup_qty:r.backup_qty==null?'':String(r.backup_qty), remain_qty:r.remain_qty==null?'':String(r.remain_qty), sys_order_qty:r.sys_order_qty==null?'':String(r.sys_order_qty), consume_done:(e.consume_done!==undefined?e.consume_done:(r.consume_done||'未填写')), real_stock:(e.real_stock!==undefined?e.real_stock:(r.real_stock==null?'':String(r.real_stock))), remark:(e.remark!==undefined?e.remark:(r.remark||'')), batch:r.batch||'' }, createdAt:(r.updated_at||'').replace('T',' ').slice(0,19) };
+      return { data:{ supp_name:r.supp_name, mat_no:r.mat_no, mat_name:r.mat_name||'', product:r.product||'', requirement:r.requirement||'', new_flag:r.new_flag||'', backup_qty:r.backup_qty==null?'':String(r.backup_qty), remain_qty:r.remain_qty==null?'':String(r.remain_qty), last_real:r.last_real==null?'':String(r.last_real), new_orders:r.new_orders==null?'':String(r.new_orders), sys_note:r.sys_note||'', consume_done:(e.consume_done!==undefined?e.consume_done:(r.consume_done||'未填写')), real_stock:(e.real_stock!==undefined?e.real_stock:(r.real_stock==null?'':String(r.real_stock))), remark:(e.remark!==undefined?e.remark:(r.remark||'')), batch:r.batch||'' }, createdAt:(r.updated_at||'').replace('T',' ').slice(0,19) };
     });
-    const mod = { key:'bail', name:'主包备料消耗确认', fields:[
-      {label:'供应商',key:'supp_name'},{label:'主包料号',key:'mat_no'},{label:'物料名称',key:'mat_name'},{label:'对应产品',key:'product'},
-      {label:'备包材数量(件)',key:'backup_qty',type:'number'},{label:'系统剩余(件)',key:'remain_qty',type:'number'},{label:'系统备料单量(件)',key:'sys_order_qty',type:'number'},
-      {label:'是否已消耗完',key:'consume_done'},{label:'实存数量(件)',key:'real_stock',type:'number'},{label:'备注',key:'remark'},{label:'批次',key:'batch'} ]};
-    downloadBlob(buildExport(mod, rows), '主包备料确认_'+nowStr().replace(/[-: ]/g,'').slice(0,12)+'.xlsx');
+    const mod = { key:'bail', name:'客供主包剩余确认', fields:[
+      {label:'供应商',key:'supp_name'},{label:'主包料号',key:'mat_no'},{label:'物料名称',key:'mat_name'},{label:'对应产品',key:'product'},{label:'本次要求',key:'requirement'},{label:'新增/已发',key:'new_flag'},
+      {label:'备包材数量(件)',key:'backup_qty',type:'number'},{label:'系统剩余(件)',key:'remain_qty',type:'number'},{label:'上次反馈实存(件)',key:'last_real',type:'number'},{label:'12-16后新下单(件)',key:'new_orders',type:'number'},
+      {label:'是否已消耗完',key:'consume_done'},{label:'实存数量(件)',key:'real_stock',type:'number'},{label:'备注',key:'remark'},{label:'系统说明',key:'sys_note'},{label:'批次',key:'batch'} ]};
+    downloadBlob(buildExport(mod, rows), '客供主包剩余确认_'+nowStr().replace(/[-: ]/g,'').slice(0,12)+'.xlsx');
   };
 }
-/* ============ 自购主包备料剩余确认（成品厂·39品） ============ */
-// 成品厂供应商ID白名单（14家，欧润2309563/绵花棠2125678 各自账号、话术合并发放）
-const SUPP2_IDS = ['2118514','2125678','2102488','2002273','2001663','2309563','2361540','2110182','2110186','2118437','2002522','2120424','11475879','9995499'];
+/* ============ 自购主包剩余确认（成品厂·2026-12-21批次） ============ */
+// 成品厂供应商ID白名单（2026-12-21 批次：15家有本批数据的成品厂；娇时/睛姿本批全部可不填，不显示入口）
+const SUPP2_IDS = ['2118514','2125678','2102488','2002273','2001663','2309563','2110182','2110186','2118437','2002522','2120424','11475879','2111932','2525011','2585838'];
 const SUPP2_NAMES = {
   '2118514':'AL美妆-上海天乐',
   '2125678':'AL美妆-上海绵花棠',
@@ -1031,14 +1034,15 @@ const SUPP2_NAMES = {
   '2002273':'AL美妆-安特化妆品',
   '2001663':'AL美妆-上海臻臣(全球订单彩妆)',
   '2309563':'AL美妆-上海欧润',
-  '2361540':'AL护肤-杭州娇时',
   '2110182':'AL美妆-丽鑫彩妆',
   '2110186':'AL美妆-上海瀛彩',
   '2118437':'AL美妆-广东一芙',
   '2002522':'AL美妆-碧茜彩妆',
   '2120424':'AL美妆-苏州高莎',
   '11475879':'广州市东洋丽生物科技股份有限公司',
-  '9995499':'浙江睛姿化妆品有限公司'
+  '2111932':'AL美妆-广东友联',
+  '2525011':'科丝美诗(中国)化妆品有限公司',
+  '2585838':'莹特丽科技(苏州工业园区)有限公司'
 };
 const BAIL2 = { loaded:false, loading:false, rows:[], edits:{} };
 async function bail2Load(){
@@ -1071,17 +1075,22 @@ function viewBail2(){
   const leftSum = rows.filter(r=>r.consume_done==='未完成').reduce((s,r)=>s+(Number(r.real_stock)||Number(r.remain_qty)||0),0);
   const name = isAdmin? '全部供应商' : (SUPP2_NAMES[String(u.supplierId)]||u.companyName||u.supplierId);
   const head = isAdmin
-    ? ['供应商','产品','类别','备包材数量(件)','合计消耗(件)','理论剩余(件)','系统状态','确认状态','实存数量(件)','备注']
-    : ['产品','类别','备包材数量(件)','合计消耗(件)','理论剩余(件)','系统状态','是否已消耗完','实存数量(件)','备注'];
-  const prodCell = r => `<td style="white-space:normal;min-width:220px"><b>${esc(r.product)}</b>${r.cn_name?`<div class="hint" style="font-size:12px">${esc(r.cn_name)}</div>`:''}${r.skc_codes?`<div style="font-size:11px;color:#94a3b8;word-break:break-all;margin-top:2px">2C SKC：${esc(r.skc_codes)}</div>`:''}</td>`;
+    ? ['供应商','产品','类别','本次要求','备包材数量(件)','合计消耗(件)','理论剩余(件)','系统状态','上次反馈实存(件)','12-16后新翻单(件)','确认状态','实存数量(件)','备注']
+    : ['产品','类别','本次要求','备包材数量(件)','合计消耗(件)','理论剩余(件)','系统状态','上次反馈实存(件)','12-16后新翻单(件)','是否已消耗完','实存数量(件)','备注'];
+  const reqBadge = r => r.requirement==='必填' ? '<span class="badge amber">必填</span>' : (r.requirement? '<span class="badge gray">建议复核</span>' : '');
+  const prodCell = r => `<td style="white-space:normal;min-width:220px"><b>${esc(r.product)}</b>${r.cn_name?`<div class="hint" style="font-size:12px">${esc(r.cn_name)}</div>`:''}${r.skc_codes?`<div style="font-size:11px;color:#94a3b8;word-break:break-all;margin-top:2px">2C SKC：${esc(r.skc_codes)}</div>`:''}${r.bom_no?`<div style="font-size:11px;color:#94a3b8;margin-top:2px">主包料号：${esc(r.bom_no)}</div>`:''}</td>`;
+  const statusCell = r => `<td style="white-space:normal"><span class="badge ${r.status==='已用完'?'gray':(r.status==='未翻单'?'amber':'gray')}">${esc(r.status||'')}</span>${r.sys_note?`<div class="hint" style="font-size:12px;color:#b45309;margin-top:2px">${esc(r.sys_note)}</div>`:''}</td>`;
   const trs = rows.map(r=>{
     const tds = isAdmin? `<td>${esc(r.supp_name)}</td>`:'';
     return `<tr data-rid="${r.id}">
       ${tds}${prodCell(r)}<td>${esc(r.category||'')}</td>
+      <td>${reqBadge(r)}</td>
       <td style="text-align:right">${r.backup_qty==null?'-':r.backup_qty}</td>
       <td style="text-align:right">${r.consumed_qty==null?'-':r.consumed_qty}</td>
       <td style="text-align:right">${r.remain_qty==null?'-':r.remain_qty}</td>
-      <td><span class="badge ${r.status==='已用完'?'gray':(r.status==='未翻单'?'amber':'gray')}">${esc(r.status||'')}</span></td>
+      ${statusCell(r)}
+      <td style="text-align:right">${r.last_real==null?'-':r.last_real}</td>
+      <td style="text-align:right">${r.new_orders==null?'-':r.new_orders}</td>
       <td><span class="badge ${r.consume_done==='已完成'?'amber':'gray'}">${esc(r.consume_done||'未填写')}</span></td>
       <td style="text-align:right">${r.real_stock==null?'-':r.real_stock}</td>
       <td class="hint" style="white-space:normal;max-width:200px">${esc(r.remark||'')}</td></tr>`;
@@ -1093,10 +1102,13 @@ function viewBail2(){
     const rk = ed.remark!==undefined? ed.remark : (r.remark||'');
     return `<tr data-rid="${r.id}">
       ${prodCell(r)}<td>${esc(r.category||'')}</td>
+      <td>${reqBadge(r)}</td>
       <td style="text-align:right">${r.backup_qty==null?'-':r.backup_qty}</td>
       <td style="text-align:right">${r.consumed_qty==null?'-':r.consumed_qty}</td>
       <td style="text-align:right">${r.remain_qty==null?'-':r.remain_qty}</td>
-      <td>${esc(r.status||'')}</td>
+      ${statusCell(r)}
+      <td style="text-align:right">${r.last_real==null?'-':r.last_real}</td>
+      <td style="text-align:right">${r.new_orders==null?'-':r.new_orders}</td>
       <td><select data-f="consume_done" style="border:1px solid #e2e8f0;border-radius:8px;padding:5px 8px;font-size:13px">
         <option value="未填写" ${cd==='未填写'?'selected':''}>未填写</option>
         <option value="已完成" ${cd==='已完成'?'selected':''}>已消耗完</option>
@@ -1111,11 +1123,11 @@ function viewBail2(){
         + '</tbody></table></div></div>'; })()
     : '';
   return `<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;flex-wrap:wrap;gap:8px">
-    <div><h1 class="pg">自购主包备料剩余确认</h1><p class="sub">${esc(name)}｜批次 ${esc((rows[0]&&rows[0].batch)||'')}｜共 ${rows.length} 个品，已确认 ${done} 个，未消耗完剩余合计 ${leftSum} 件</p></div>
+    <div><h1 class="pg">自购主包剩余确认</h1><p class="sub">${esc(name)}｜批次 ${esc((rows[0]&&rows[0].batch)||'')}｜共 ${rows.length} 个品，已确认 ${done} 个，未消耗完剩余合计 ${leftSum} 件</p></div>
     <div style="display:flex;gap:8px">
       ${isAdmin? '':`<button class="btn pri" id="bail2Save" ${Object.keys(BAIL2.edits).length?'':'disabled'}>保存修改（${Object.keys(BAIL2.edits).length}）</button>`}
       <button class="btn" id="bail2Dl">下载本${isAdmin?'批':'司'}清单</button></div></div>
-  <p class="hint" style="margin-bottom:10px">「理论剩余」是 SHEIN 按成品订单消耗算出来的理论值（备包材数量−已消耗）；请逐行确认实物是否已消耗完：已消耗完选「已消耗完」；没消耗完选「未消耗完」并填写仓库实存数量（件）。数据只有贵司和管理员可见。</p>
+  <p class="hint" style="margin-bottom:10px"><b>本次要求</b>：必填＝新增产品或上次没回；建议复核＝上次报了有剩余、之后又下过翻单或剩余较多。<br>「理论剩余」是 SHEGLAM 按成品订单消耗算出来的理论值（备包材数量−合计消耗），只作参考；「上次反馈实存」「12-16后新翻单」也列在表里——上次报的实存如果没扣这笔新翻单，这次请一并扣掉。<br>请逐行确认实物是否已消耗完：已消耗完选「已消耗完」；没消耗完选「未消耗完」并填写仓库实存数量（件，只算主包、不算内料和彩盒；用完填 0）；特殊情况写「备注」。数据只有贵司和管理员可见。</p>
   ${progress}
   <div class="card" style="padding:0;overflow:hidden"><div class="tbl-wrap"><table class="tb">
     <thead><tr>${head.map(h=>'<th>'+h+'</th>').join('')}</tr></thead>
@@ -1156,13 +1168,13 @@ function afterRenderBail2(){
   if(dl) dl.onclick = ()=>{
     const rows = BAIL2.rows.map(r=>{
       const e = BAIL2.edits[r.id]||{};
-      return { data:{ supp_name:r.supp_name, product:r.product, cn_name:r.cn_name||'', skc_codes:r.skc_codes||'', category:r.category||'', backup_qty:r.backup_qty==null?'':String(r.backup_qty), consumed_qty:r.consumed_qty==null?'':String(r.consumed_qty), remain_qty:r.remain_qty==null?'':String(r.remain_qty), status:r.status||'', consume_done:(e.consume_done!==undefined?e.consume_done:(r.consume_done||'未填写')), real_stock:(e.real_stock!==undefined?e.real_stock:(r.real_stock==null?'':String(r.real_stock))), remark:(e.remark!==undefined?e.remark:(r.remark||'')), batch:r.batch||'' }, createdAt:(r.updated_at||'').replace('T',' ').slice(0,19) };
+      return { data:{ supp_name:r.supp_name, product:r.product, cn_name:r.cn_name||'', skc_codes:r.skc_codes||'', category:r.category||'', bom_no:r.bom_no||'', requirement:r.requirement||'', new_flag:r.new_flag||'', backup_qty:r.backup_qty==null?'':String(r.backup_qty), consumed_qty:r.consumed_qty==null?'':String(r.consumed_qty), remain_qty:r.remain_qty==null?'':String(r.remain_qty), status:r.status||'', last_real:r.last_real==null?'':String(r.last_real), new_orders:r.new_orders==null?'':String(r.new_orders), sys_note:r.sys_note||'', consume_done:(e.consume_done!==undefined?e.consume_done:(r.consume_done||'未填写')), real_stock:(e.real_stock!==undefined?e.real_stock:(r.real_stock==null?'':String(r.real_stock))), remark:(e.remark!==undefined?e.remark:(r.remark||'')), batch:r.batch||'' }, createdAt:(r.updated_at||'').replace('T',' ').slice(0,19) };
     });
-    const mod = { key:'bail2', name:'自购主包备料剩余确认', fields:[
-      {label:'供应商',key:'supp_name'},{label:'产品',key:'product'},{label:'中文名',key:'cn_name'},{label:'2C SKC',key:'skc_codes'},{label:'类别',key:'category'},
+    const mod = { key:'bail2', name:'自购主包剩余确认', fields:[
+      {label:'供应商',key:'supp_name'},{label:'产品',key:'product'},{label:'中文名',key:'cn_name'},{label:'2C SKC',key:'skc_codes'},{label:'类别',key:'category'},{label:'主包料号(BOM)',key:'bom_no'},{label:'本次要求',key:'requirement'},{label:'新增/已发',key:'new_flag'},
       {label:'备包材数量(件)',key:'backup_qty',type:'number'},{label:'合计消耗(件)',key:'consumed_qty',type:'number'},{label:'理论剩余(件)',key:'remain_qty',type:'number'},
-      {label:'系统状态',key:'status'},{label:'是否已消耗完',key:'consume_done'},{label:'实存数量(件)',key:'real_stock',type:'number'},{label:'备注',key:'remark'},{label:'批次',key:'batch'} ]};
-    downloadBlob(buildExport(mod, rows), '自购主包备料确认_'+nowStr().replace(/[-: ]/g,'').slice(0,12)+'.xlsx');
+      {label:'系统状态',key:'status'},{label:'上次反馈实存(件)',key:'last_real',type:'number'},{label:'12-16后新翻单(件)',key:'new_orders',type:'number'},{label:'是否已消耗完',key:'consume_done'},{label:'实存数量(件)',key:'real_stock',type:'number'},{label:'备注',key:'remark'},{label:'系统说明',key:'sys_note'},{label:'批次',key:'batch'} ]};
+    downloadBlob(buildExport(mod, rows), '自购主包剩余确认_'+nowStr().replace(/[-: ]/g,'').slice(0,12)+'.xlsx');
   };
 }
 /* ============ 用户管理 ============ */
